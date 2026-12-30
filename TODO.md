@@ -1,6 +1,6 @@
 # ArenaNet | Implementation tracker
 
-The owner authorized Phase 0. This file alone tracks task status. See the [roadmap](docs/ROADMAP.md) for task instructions and phase gates and [handoff](docs/HANDOFF.md) for evidence.
+The owner authorized work through Phase 1. This file alone tracks task status. See the [roadmap](docs/ROADMAP.md) for task instructions and phase gates and [handoff](docs/HANDOFF.md) for evidence.
 
 Use TODO, IN_PROGRESS, DONE or BLOCKED. Record a blocker and next action in handoff. Use DEFERRED only for an explicitly skipped elective phase. Mark DONE only after verification. Human play requires human evidence.
 
@@ -16,9 +16,9 @@ Use TODO, IN_PROGRESS, DONE or BLOCKED. Record a blocker and next action in hand
 
 | ID | Status | Task |
 | --- | --- | --- |
-| P1.1 | TODO | Model the starting board |
-| P1.2 | TODO | Resolve simultaneous moves |
-| P1.3 | TODO | Verify determinism and the limit |
+| P1.1 | DONE | Model the starting board |
+| P1.2 | DONE | Resolve simultaneous moves |
+| P1.3 | DONE | Verify determinism and the limit |
 
 ## P2 · Networked rooms
 

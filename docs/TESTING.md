@@ -4,7 +4,7 @@ For the local health checks see [setup](../README.md#run-locally) and [execution
 
 ## Deterministic fixtures
 
-Use the pure step for these tests. Number moves from 1. Apply listed turns just before the numbered move. Never advance a finished game.
+Run `python -m pytest -q tests/test_game.py` for [the Phase 1 tests](../tests/test_game.py). They compare every state for seeds 7, 42 and 101 under reversed input order and exchanged player seats, including the winner. The turn selection and acknowledgement fixture below belongs to the Phase 2 room tests. Number moves from 1. Apply listed turns just before the numbered move. Never advance a finished game.
 
 | Fixture | Input | Expected result |
 |---|---|---|

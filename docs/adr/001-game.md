@@ -1,6 +1,6 @@
 # 001 · A simultaneous grid duel
 
-**Proposed** · [Game contract](../../ARCHITECTURE.md#deterministic-rules)
+**Accepted for Phase 1 game rules** · Owner authorization on 2026-12-30 · [Game contract](../../ARCHITECTURE.md#deterministic-rules)
 
 **Problem.** The demo needs genuine time pressure, a decision two clients might disagree about and a result an interviewer can verify. A solo developer should be able to test it without rendering.
 

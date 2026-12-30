@@ -1,6 +1,6 @@
 # ArenaNet
 
-**Phase 0** covers a local FastAPI server and its health check. Gameplay and performance measurements come in later phases.
+**Phase 1** includes the local FastAPI health check and deterministic two-player rules. You can replay a round in Python. Networking, browser controls and performance measurements are still ahead.
 
 ArenaNet is a backend portfolio project for two real players. In **Grid Duel**, players steer moving markers that leave trails. A server decides each move and sends both players the same board. The most instructive moment is a tie. Two players can enter the same square in the same step, and the server has to choose a result without favoring whichever browser sent first.
 
@@ -38,6 +38,22 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 In a second shell, run `curl.exe -i http://127.0.0.1:8000/healthz` on Windows or `curl -i http://127.0.0.1:8000/healthz` on Linux. Expect HTTP 200 and `{"status":"ok"}`. You can also [open the health check](http://127.0.0.1:8000/healthz) in a browser. The root path returns 404 until the lobby exists. Press Ctrl+C in the server shell to stop.
 
 If port 8000 is busy, choose another free port for both the launch command and the probe. If imports fail, check that `python -m pip --version` points inside your environment, rerun the pinned install and try `python -c "import uvicorn, websockets"`. The direct dependencies live in `pyproject.toml`. When changing them, refresh the pins in `requirements.txt`, preserve the platform markers and verify a fresh install.
+
+## Replay a round without a server
+
+With the virtual environment active, run `python -m pytest -q tests/test_game.py` or try this in a Python shell from the project root.
+
+```python
+from app.game import new_game, step
+
+state = new_game()
+while state.outcome is None:
+    state = step(state, {})
+
+print(state.tick, state.outcome)
+```
+
+Both players continue straight and hit opposite walls on tick 28. The result is `28 Outcome(winner=None, reason='collision')`. To see B win on tick 7, change the initial line to `state = step(new_game(), {"A": "N"})`. Each call advances one tick without waiting for a clock. See the [rules](ARCHITECTURE.md#deterministic-rules) and [tests](tests/test_game.py).
 
 ## Project plan
 

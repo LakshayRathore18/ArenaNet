@@ -1,6 +1,6 @@
 # ArenaNet | Project overview
 
-Phase 0 covers the local server and health check. The game and measurements below describe future work. See [TODO](TODO.md) for implementation status.
+The local server has a health check, and the game rules can [replay a round in Python](README.md#replay-a-round-without-a-server). The browser demo, networking and measurements below describe future work. See [TODO](TODO.md) for implementation status.
 
 ## What you will show
 

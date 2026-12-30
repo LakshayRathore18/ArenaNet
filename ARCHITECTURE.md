@@ -1,6 +1,6 @@
 # ArenaNet | Proposed architecture
 
-Phase 0 adopts the single-worker runtime and `GET /healthz`. The remaining design is proposed. Numbers below are initial configuration choices. See [research](docs/RESEARCH.md), [decisions](docs/adr/README.md) and [tests](docs/TESTING.md). P4 adds recovery, P5 adds metrics, P6 is elective.
+Phase 0 provides the single-worker runtime and `GET /healthz`. Phase 1 implements the deterministic rules. The remaining design is proposed. Numbers below are initial configuration choices. See [research](docs/RESEARCH.md), [decisions](docs/adr/README.md) and [tests](docs/TESTING.md). P4 adds recovery, P5 adds metrics, P6 is elective.
 
 ## Deployment and ownership
 
@@ -36,6 +36,10 @@ flowchart LR
 Use Python 3.12 in WSL2, one event loop and one worker without auto-reload during matches. Start on 127.0.0.1:8000. For two devices, explicitly bind a LAN-reachable address, check Windows/WSL reachability and restrict ingress to the trusted private network. Serve both clients from the same address, configure the exact HTTP origin including port, and derive the socket URL from the page. If WSL networking blocks LAN access, run the same app natively on Windows. Plain HTTP/WS is for isolated testing only. Require HTTPS/WSS before using an untrusted network. Keep diagnostics local.
 
 ## Deterministic rules
+
+In [app/game.py](app/game.py), `new_game()` creates a full two-seat board. `step(state, turns)` takes a mapping such as `{"A": "N"}` and returns a frozen game state with players `a` and `b`, occupied coordinate pairs, tick and outcome. The previous state stays intact. A missing or reversing turn continues straight. An unknown seat or direction on an active board raises `ValueError`. On a crash the direction records the attempted move. A terminal board is returned unchanged.
+
+In Phase 2 the room will select inputs and track acknowledgements. Use `is_reverse` against the starting heading before replacing a pending turn. Keep session outcomes such as forfeits in the room. Convert coordinates to sorted cell indices only when creating snapshots.
 
 Use integer coordinates with origin at upper left, x right, y down. Board width 31, height 21. A starts at (3,6) facing E and B at (27,14) facing W. Both initial cells are occupied. Occupied cells stay blocked, including heads. Before the first move tick is 0.
 

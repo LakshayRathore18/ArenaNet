@@ -33,6 +33,12 @@ Rehearse in advance on the same private network. Keep a labeled recording of a r
 
 For each important issue, add a short entry with date and task, observed symptom, smallest reproduction, explanation, alternatives, selected fix, regression test or run link, before/after evidence and remaining limitation. Distinguish a design exercise from a bug actually seen. If no optimization was justified, explain why the baseline was sufficient.
 
+### 2026-12-30 · P1 · Who gets the empty square?
+
+Put A at (4,5) heading east and B at (6,5) heading west. Updating A's trail before evaluating B would give A the square at (5,5). The [rules](../app/game.py) calculate both destinations first, then check them against each other and the same frozen set of occupied cells. Both players crash and the middle cell remains empty. Swapping seats in the [test](../tests/test_game.py) produces the same draw.
+
+Each call consumes a board and the turns selected for that tick. Replaying those turns reproduces the board without a clock or network. Copying the occupied set each tick costs time and memory proportional to its size. The 651-cell board bounds that cost and lets us preserve previous states for tests. Performance under concurrent matches remains unmeasured. The room will still need to decide which turns arrived before the deadline.
+
 ### 2026-12-30 · P0 · When is the server ready?
 
 Importing `app.main` constructs the FastAPI application. Uvicorn then sends ASGI lifespan events. Startup runs the code before `yield`, which enables readiness. Shutdown resumes execution and the `finally` block clears it. Using `with TestClient(app)` exercises both events. A request through the test client before entering the context returned 503. Inside the context it returned 200, and the readiness flag was false after exit. A live server normally waits for startup before serving traffic.

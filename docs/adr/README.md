@@ -1,6 +1,6 @@
 # Architecture decision records
 
-The owner adopted [002](002-runtime.md) for Phase 0. Other decisions remain proposed. Adoption and implementation are separate events. [Source audit](../RESEARCH.md) · [System contract](../../ARCHITECTURE.md) · [Progress](../../TODO.md)
+The owner adopted [002](002-runtime.md) for Phase 0 and the rules in [001](001-game.md) for Phase 1. Other decisions remain proposed. Adoption and implementation are separate events. [Source audit](../RESEARCH.md) · [System contract](../../ARCHITECTURE.md) · [Progress](../../TODO.md)
 
 | Record | Question | Evidence that could change it |
 |---|---|---|
