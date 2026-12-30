@@ -1,10 +1,10 @@
 # ArenaNet | Architecture
 
-Phase 2 implements invite rooms, server-authoritative matches and the WebSocket protocol. The browser demo is Phase 3. P4 adds recovery, P5 adds metrics and P6 is elective. The numbers below are initial settings. See [research](docs/RESEARCH.md), [decisions](docs/adr/README.md) and [tests](docs/TESTING.md).
+ArenaNet serves a browser lobby and runs invite-only, server-authoritative matches over WebSockets. P4 adds recovery, P5 adds metrics and P6 is elective. The numbers below are initial settings. See [research](docs/RESEARCH.md), [decisions](docs/adr/README.md) and [tests](docs/TESTING.md).
 
 ## Deployment and ownership
 
-Uvicorn starts one FastAPI application. Its lifespan creates a registry and gateway on startup and shuts down the registry on exit. `GET /healthz` returns HTTP 200 and `{"status":"ok"}` while ready, or 503 outside the active lifespan. The diagram includes the planned browser and storage paths.
+Uvicorn starts one FastAPI application. Its lifespan creates a registry and gateway on startup and shuts down the registry on exit. `GET /healthz` returns HTTP 200 and `{"status":"ok"}` while ready, or 503 outside the active lifespan. The dashed storage path is elective.
 
 ~~~mermaid
 flowchart LR
@@ -24,12 +24,12 @@ flowchart LR
 
 | Location | Responsibility and boundary |
 | --- | --- |
-| app/main.py | App factory, lifespan, WebSocket route and readiness endpoint. P3 adds the page and static files. |
+| app/main.py | App factory and lifespan. Serves the page at `/` and its assets under `/static`. Mounts `/ws` and `/healthz`. |
 | app/protocol.py, app/gateway.py | Strict v1 models, handshake, admission, and one reader and writer per established WebSocket. |
 | app/registry.py | Maps invite codes to rooms, registers an unused code before yielding and removes an entry only if it still references that room. |
 | app/room.py | Owns membership, deadlines, sequence history, phase, board and outcome for one match. P4 adds connection generations for replacement. |
 | app/game.py | Pure transition from board and two directions to next board and outcome. No I/O, timers or framework imports. |
-| web/ | Plain HTML, JS and Canvas. Render snapshots and capture directions. No local scoring or prediction. |
+| web/ | Plain HTML, CSS, JavaScript and Canvas. Handles the lobby, keyboard input and rendering of full snapshots. |
 | app/metrics.py, tools/load.py | Local aggregate diagnostics and independent simulated browser clients. |
 | app/results.py, db/ | Optional asynchronous storage adapter and versioned SQL. No reads during play. |
 
@@ -81,7 +81,7 @@ One UTF-8 JSON object per text message on /ws. Require integer v=1 and string ty
 | Server bound | snapshot | match_id, rev, phase, tick, remaining_ms, players, occupied, outcome as specified below. |
 | Server rejection | error | reason from invalid, unavailable, full, busy, rate_limited. Close failed admissions. Ignore stale, reversed and out-of-phase turns without ack advance. |
 
-Example input is `{"v":1,"type":"turn","seq":7,"dir":"N"}`. Generate codes with secrets.choice and separate seat credentials with secrets.token_urlsafe(32). Store code and token in sessionStorage for the current tab. Never include secrets in URLs, logs, public state or database. Possession permits replacement even if the previous socket looks alive. Increment seat generation, clear that seat's pending turn, close the previous socket with private code 4001 (replaced, no retry) and ignore messages and disconnects from stale generations. Keep the token stable until room deletion. A copied token can take over a seat.
+Example input is `{"v":1,"type":"turn","seq":7,"dir":"N"}`. Generate codes with secrets.choice and separate seat credentials with secrets.token_urlsafe(32). Never include secrets in URLs, logs, public state or database. In Phase 4 the browser will store code and token in sessionStorage for the current tab. Possession permits replacement even if the previous socket looks alive. Increment seat generation, clear that seat's pending turn, close the previous socket with private code 4001 (replaced, no retry) and ignore messages and disconnects from stale generations. Keep the token stable until room deletion. A copied token can take over a seat.
 
 - rev starts at 1 and increases per published state including membership changes. Broadcast identical immutable data to both seats. remaining_ms is null except during waiting, countdown, pause or retention, where it gives time until the next deadline at publication. Browsers can animate that timer locally without advancing the phase.
 - players is an object keyed by A and B. Unclaimed B is null. Each player has x, y, dir, connected, crashed and ack. occupied is the sorted list of blocked cell indices (y × 31 + x), including heads. Before B joins only A is present. outcome is null until terminal, then an object with winner A, B or null and reason collision, limit, forfeit or abandoned. A null winner on collision or limit means draw.
@@ -112,6 +112,10 @@ The following are two client messages on separate connections, then one shared s
 ~~~
 
 Use unavailable for unknown rooms or failed credentials, full for closed joins, busy for capacity, invalid for malformed messages and rate_limited for excess traffic. Reject a disallowed Origin before accepting the upgrade. For an accepted socket, send an error when possible before closing. An intentional new game closes the previous socket, clears its credentials and ignores old callbacks.
+
+## Browser behavior
+
+The browser derives `/ws` from the page address and chooses `ws` or `wss` to match the page. It sends turns only during RUNNING, suppresses key repeats and draws only newly accepted snapshots. The countdown animates locally from the last server update and waits for an explicit RUNNING snapshot before enabling movement. Heads use distinct shapes and colors. Trails use one color because occupied cells carry no player identity. Leaving closes the socket, resets local state and returns to the lobby. [Two-device setup](docs/TWO_DEVICE_DEMO.md)
 
 ## Scheduling and pressure
 

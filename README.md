@@ -1,6 +1,6 @@
 # ArenaNet
 
-**Phase 2** adds invite rooms and synchronized Grid Duel matches over WebSockets. Scripted clients can play a complete match on a local server. Phase 3 adds browser controls.
+Grid Duel is playable in a browser. Create or join a room, steer with the keyboard and see the result decided by the server. The two-person LAN playtest is pending. [Progress tracker](TODO.md)
 
 ArenaNet is a backend portfolio project for two real players. In **Grid Duel**, players steer moving markers that leave trails. A server decides each move and sends both players the same board. The most instructive moment is a tie. Two players can enter the same square in the same step, and the server has to choose a result without favoring whichever browser sent first.
 
@@ -35,11 +35,19 @@ python -m ruff format --check .
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --ws websockets --ws-max-size 512 --ws-max-queue 16
 ```
 
-In a second shell, run `curl.exe -i http://127.0.0.1:8000/healthz` on Windows or `curl -i http://127.0.0.1:8000/healthz` on Linux. Expect HTTP 200 and `{"status":"ok"}`. You can also [open the health check](http://127.0.0.1:8000/healthz) in a browser. The root path returns 404 until the lobby exists. Press Ctrl+C in the server shell to stop.
+Open the [Grid Duel lobby](http://127.0.0.1:8000/) or check [server readiness](http://127.0.0.1:8000/healthz). The health endpoint returns HTTP 200 and `{"status":"ok"}` while the server is ready. Press Ctrl+C in the server shell to stop.
 
 The WebSocket endpoint at `/ws` accepts Origin `http://127.0.0.1:8000` by default. If you change ports, use the same port for the probe and add the exact page origin to `ARENA_ALLOWED_ORIGINS` before starting the server. The variable accepts a comma-separated list. The launch command selects the Uvicorn backend that enforces both the 512-byte message limit and the 16-message receive queue. [Uvicorn settings](https://uvicorn.dev/settings/#implementation)
 
 If imports fail, check that `python -m pip --version` points inside your environment, rerun the pinned install and try `python -c "import uvicorn, websockets"`. The direct dependencies live in `pyproject.toml`. When changing them, refresh the pins in `requirements.txt`, preserve the platform markers and verify a fresh install.
+
+## Play in the browser
+
+1. Open the [local lobby](http://127.0.0.1:8000/) in two browser contexts. Select **Create room** in the first and **Join room** with the invite code in the second.
+2. After the countdown, steer with the arrow keys or W, A, S, D. Both players should see the same final tick and outcome.
+3. Select **New game** to return to the lobby. Leaving or refreshing during a round forfeits the match.
+
+For two people on separate devices with their own keyboards, use the [two-device guide](docs/TWO_DEVICE_DEMO.md).
 
 ## Try a networked match
 
@@ -60,6 +68,19 @@ ARENA_RUN_LIVE=1 python -m pytest -q tests/test_live.py
 ```
 
 The default test command skips these loopback tests. For custom clients, use the [v1 wire examples](ARCHITECTURE.md#example-messages-for-tests).
+
+## Run the browser tests
+
+The app runs with Python alone. The optional browser tests use Node.js 20 or newer and exercise the live server with independent browser contexts. Start ArenaNet with the local command above, then run these commands in another PowerShell shell to use installed Microsoft Edge.
+
+```powershell
+npm.cmd ci --prefix tests/browser
+$env:ARENA_BROWSER_CHANNEL = 'msedge'
+npm.cmd --prefix tests/browser test
+Remove-Item Env:ARENA_BROWSER_CHANNEL
+```
+
+Set `ARENA_BROWSER_URL` if the server is on a different origin. With `ARENA_BROWSER_CHANNEL` unset, Playwright uses its installed Chromium browser. [Playwright browser setup](https://playwright.dev/docs/browsers)
 
 ## Replay a round without a server
 

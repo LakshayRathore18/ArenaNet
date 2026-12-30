@@ -1,13 +1,17 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from os import getenv
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, WebSocket
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.gateway import Gateway
 from app.registry import Registry
 
 DEFAULT_ORIGIN = "http://127.0.0.1:8000"
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 
 @asynccontextmanager
@@ -29,6 +33,12 @@ def create_app() -> FastAPI:
     app.state.allowed_origins = frozenset(
         origin.strip() for origin in origins.split(",") if origin.strip()
     )
+
+    app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
+
+    @app.get("/", include_in_schema=False)
+    async def index() -> FileResponse:
+        return FileResponse(WEB_DIR / "index.html")
 
     @app.websocket("/ws")
     async def play(socket: WebSocket) -> None:

@@ -1,11 +1,11 @@
 # Session handoff
 
-**Current checkpoint · Networked rooms and live loopback verification**
+**Current checkpoint · Browser demo verified on loopback. Two-person playtest pending.**
 
-- The owner authorized Phase 2 on 2026-12-30. [ADRs 003–005](adr/README.md) cover the wire protocol, room ownership and invite admissions. Reconnect and elective storage remain future work.
-- Two concurrent Grid Duel matches produced consistent snapshots and distinct results on a real one-worker Uvicorn server. See [verification](#implementation-evidence) for commands and results. Human play and benchmarks are future milestones.
-- The Windows `.venv` is ready. The live test servers have stopped. Use the [startup instructions](../README.md#run-locally). Recreate the venv with Python 3.12 if the original interpreter moves.
-- When authorized, start **P3.1** in the [roadmap](ROADMAP.md). Read the [wire contract](../ARCHITECTURE.md#wire-contract), then build the lobby using create and join over `/ws`. Serve the page and socket from the same origin. P3.4 requires two humans.
+- The owner authorized Phase 3 on 2026-12-30. The browser lobby, board, keyboard steering and rematch are available. The [tracker](../TODO.md) owns task status. Reconnect and elective storage remain future work.
+- The Windows `.venv` is ready. The test servers have stopped. Use the [startup instructions](../README.md#run-locally). Playwright is separate under `tests/browser/`.
+- P3.4 needs two people playing on independently focused browsers. Follow the [two-device guide](TWO_DEVICE_DEMO.md) and add the human run receipt below. The automated tests supply browser and protocol evidence.
+- When authorized, **P4.1** can start while the human run is being scheduled, per the [roadmap](ROADMAP.md#p3--human-playable-milestone). Start with the [session lifecycle](../ARCHITECTURE.md#session-lifecycle) and the room tests. P3.4 is required for final signoff.
 
 ## Minimum context for the next session
 
@@ -25,6 +25,17 @@ Replace the current checkpoint with the latest verified state. Append compact ev
 | Next action | One eligible task ID, prerequisite and first file to read |
 
 ## Implementation evidence
+
+### 2026-12-30 · Phase 3 · Browser demo · based on c20e9fe
+
+- P3.4 could only be verified through a two-person run. Two people on independently focused devices were unavailable in this session. The next step is to record their steering, matching tick and verdict, and rematch using the [two-device guide](TWO_DEVICE_DEMO.md).
+- Final checks on Windows used Python 3.12.13, Node 22.13.1, Playwright 1.66.1 and Edge 159.0.4402.78. `$env:ARENA_BROWSER_CHANNEL='msedge'` and `npm.cmd --prefix tests/browser test` passed all five browser cases. The final viewport check fit the entire board at 1280×720. `$env:ARENA_RUN_LIVE='1'` and `python -m pytest -q --tb=short` passed all 79 Python cases, including the live transport tests. Pip, Ruff lint and Ruff format checks passed. Updated README, overview, architecture, verification and interview notes to describe the browser and separate human evidence.
+
+- P3.3 added the [two-device guide](TWO_DEVICE_DEMO.md) with exact Origin configuration, a narrowly scoped Windows firewall rule and teardown. Two independent Edge contexts on the same Windows host loaded the page and connected over loopback. Leaving an active match awarded the remaining seat a forfeit. The remaining player then created a fresh room at tick zero. The clipboard fallback also selected the invite for manual copying. LAN reachability and firewall changes were not exercised.
+
+- P3.2 added the board renderer, countdown and keyboard input to `web/` and extended the [browser tests](../tests/browser/browser.test.js). Four cases passed. Both browsers steered with different key sets and drew the same terminal board. A viewport at 390 px had no horizontal overflow. A mocked socket verified increasing sequences, ignored key repeats, stale and foreign snapshots, and kept the board fixed through 400 ms without a new snapshot. The server still decides the winner and the browser stores no resume credential until Phase 4.
+
+- The owner authorized Phase 3. P3.1 added the static lobby in `web/`, same-origin routes in `app/main.py`, and route coverage in `tests/test_main.py`. Three route tests passed. Two headless Edge tests verified creation, clipboard copy, join from a separate context, third-player refusal, invalid codes and recovery from an unavailable invite. The optional Node test runner and locked Playwright dependency live under `tests/browser/`. The Python runtime gained no dependencies.
 
 ### 2026-12-30 · Phase 2 · Networked rooms · Windows Python 3.12.13 · based on 6e96b18
 

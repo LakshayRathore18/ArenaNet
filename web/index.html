@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10141a">
+  <link rel="stylesheet" href="/static/style.css">
+  <script type="module" src="/static/app.js"></script>
+  <title>Grid Duel · ArenaNet</title>
+</head>
+<body>
+  <main class="shell">
+    <header class="intro">
+      <p class="brand">ArenaNet</p>
+      <h1>Grid Duel</h1>
+      <p>Steer your marker, avoid walls and trails, and outlast the other player.</p>
+    </header>
+
+    <div id="lobby">
+      <div class="lobby-grid">
+        <section class="panel">
+          <h2>Create a room</h2>
+          <p>Share an invite code with one player. The round starts when they join.</p>
+          <button id="create" type="button" class="primary">Create room</button>
+        </section>
+        <section class="panel">
+          <h2>Join a room</h2>
+          <form id="join">
+            <label for="code">Invite code</label>
+            <div class="field-row">
+              <input id="code" name="code" maxlength="8" required autocomplete="off"
+                     autocapitalize="characters" spellcheck="false" placeholder="8 characters">
+              <button id="join-button" type="submit">Join room</button>
+            </div>
+          </form>
+        </section>
+      </div>
+      <p id="admission-status" role="status"></p>
+      <p id="admission-error" role="alert" class="message error" hidden></p>
+    </div>
+
+    <div id="match" hidden>
+      <section class="panel match-panel" aria-labelledby="phase">
+        <div class="match-header">
+          <div>
+            <p id="seat" class="seat"></p>
+            <h2 id="phase" tabindex="-1">Connecting</h2>
+          </div>
+          <button id="leave" type="button">Leave room</button>
+        </div>
+        <p id="match-status" role="status"></p>
+        <p id="match-error" role="alert" class="message error" hidden></p>
+        <div class="match-grid">
+          <div class="arena">
+            <canvas id="board" role="img" aria-label="31 by 21 Grid Duel board"></canvas>
+            <div id="countdown" class="countdown" aria-hidden="true" hidden></div>
+          </div>
+          <aside class="match-info" aria-label="Match information">
+            <div class="tick-line"><span>Tick</span><output id="tick" aria-live="off">0</output></div>
+            <ul class="legend" aria-label="Board legend">
+              <li><span class="marker a" aria-hidden="true"></span> Player A</li>
+              <li><span class="marker b" aria-hidden="true"></span> Player B</li>
+              <li><span class="marker trail" aria-hidden="true"></span> Trail</li>
+            </ul>
+            <p>Steer with the arrow keys or W, A, S, D.</p>
+            <div id="invite-box">
+              <label for="invite">Invite code</label>
+              <div class="field-row invite-row">
+                <input id="invite" readonly spellcheck="false">
+                <button id="copy" type="button">Copy code</button>
+              </div>
+              <p id="copy-status" role="status"></p>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </div>
+    <noscript><p class="message error">Enable JavaScript to play Grid Duel.</p></noscript>
+  </main>
+</body>
+</html>

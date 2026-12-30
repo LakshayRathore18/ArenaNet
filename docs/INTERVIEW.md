@@ -33,6 +33,10 @@ Rehearse in advance on the same private network. Keep a labeled recording of a r
 
 For each important issue, add a short entry with date and task, observed symptom, smallest reproduction, explanation, alternatives, selected fix, regression test or run link, before/after evidence and remaining limitation. Distinguish a design exercise from a bug actually seen. If no optimization was justified, explain why the baseline was sufficient.
 
+### 2026-12-30 · P3 · What does the browser decide?
+
+The browser sends a direction and sequence number, then draws the next server snapshot it receives. It can animate the countdown locally, but only the server advances the phase or board. In the browser tests, a stopped stream left the board fixed, and both players drew the same board at the end of a live match. Keyboard automation verified the UI and protocol path. The human playtest adds evidence about interaction on two independently focused devices. [Browser tests](../tests/browser/browser.test.js) · [Two-device guide](TWO_DEVICE_DEMO.md)
+
 ### 2026-12-30 · P2 · Who can change the board?
 
 Each WebSocket delivers its messages in order. Two sockets still race to affect the room. The owner checks the monotonic deadline before applying each queued command, so an exact-boundary turn goes to the next tick. One owner serializes admission, movement and disconnect decisions. Per-room locks would still require the same deadline and ordering rules. [Room tests](../tests/test_room.py) · [Ownership decision](adr/004-ownership.md)

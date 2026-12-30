@@ -1,6 +1,6 @@
 # ArenaNet | Project overview
 
-The local server has a health check, and two WebSocket clients can create, join and play a full match. A match also runs directly in Python for rules testing. The browser demo, reconnect and performance measurements are later phases. [Test instructions](README.md#try-a-networked-match) · [Task tracker](TODO.md)
+Two browsers can create, join and play a full match through the local server. The page renders complete snapshots from the WebSocket connection. A match also runs directly in Python for rules testing. The human playtest, reconnect and measurements are still ahead. [Play instructions](README.md#play-in-the-browser) · [Task tracker](TODO.md)
 
 ## What you will show
 

@@ -40,9 +40,13 @@ Test the room with an injected monotonic clock, then separately through a real s
 
 `python -m pytest -q` runs the protocol, room, registry and gateway tests alongside the game and health checks. These use an injected clock or in-process WebSockets. To exercise TCP connections and transport settings, enable `ARENA_RUN_LIVE=1` as shown in the [local instructions](../README.md#try-a-networked-match). The separate Uvicorn processes exercise a pair of concurrent matches through normal create, join and turn messages, then wait for retention to expire. The transport case checks pre-upgrade refusal, fragmented oversize data and graceful shutdown.
 
+## Browser checks
+
+The [browser tests](../tests/browser/browser.test.js) use independent Playwright contexts against one running server. They cover invitation copying and its manual fallback, create and join, an extra joiner, malformed or unknown invites, keyboard steering, a shared terminal board, disconnect and rematch. A mocked socket tests stale or foreign snapshots, key repeats, and a stopped stream. Run the suite using the [README](../README.md#run-the-browser-tests). These checks are automated.
+
 ## Human gate
 
-Use **two people with two independently focused browsers**, preferably laptops with keyboards. Sharing keyboard focus between windows is unreliable. On an isolated private network, use the same server address in both browsers and the explicit allowed origin. See [Microsoft's WSL networking guidance](https://learn.microsoft.com/en-us/windows/wsl/networking#accessing-a-wsl-2-distribution-from-your-local-area-network-lan) if localhost works but a second device cannot reach the server. Native Windows is an alternative. Avoid public exposure. Revert any temporary private inbound rule and return to loopback afterward.
+Use **two people with two independently focused browsers**, preferably laptops with keyboards. Sharing keyboard focus between windows is unreliable. Follow the [two-device guide](TWO_DEVICE_DEMO.md) to set the server origin, verify the connection and remove the temporary firewall rule if needed.
 
 1. A creates a room and shares just the code. B joins. Confirm seat labels, countdown and sides. A third independent context must fail to join.
 2. Have each human make a visible turn. Confirm the other person sees it. Compare terminal tick, winner and reason. Create a new room, swap who creates and repeat.
