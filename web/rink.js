@@ -7,19 +7,78 @@ const keys = new Map([
 ]);
 const tickMs = 1000 / 30;
 const sendIntervalMs = 42;
-const staleMs = 150;
+const staleMs = 250;
+const contactDistance = 30 + 16;
+const maxLead = 80;
 
 function blend(from, to, ratio) {
   return { x: from.x + (to.x - from.x) * ratio, y: from.y + (to.y - from.y) * ratio };
 }
 
+function toward(from, to, limit) {
+  const distance = Math.hypot(to.x - from.x, to.y - from.y);
+  return distance <= limit ? to : blend(from, to, limit / distance);
+}
+
+function crossesPaddle(from, to) {
+  // After a burst, a straight line can cut through a paddle the puck went around.
+  // Skip the blend if the puck switched sides by more than a quarter turn.
+  return ["A", "B"].some((seat) => {
+    const start = from.players[seat];
+    const end = to.players[seat];
+    return (from.puck.x - start.x) * (to.puck.x - end.x) +
+      (from.puck.y - start.y) * (to.puck.y - end.y) < 0;
+  });
+}
+
+function setupStats() {
+  const toggle = document.getElementById("stats-toggle");
+  const stats = document.getElementById("stats");
+  const sent = new Map();
+  let start, frames, delay;
+
+  function reset() {
+    sent.clear();
+    start = performance.now();
+    frames = 0;
+    delay = "—";
+    stats.textContent = "";
+  }
+
+  toggle.addEventListener("change", reset);
+  return {
+    reset,
+    send(seq, now) {
+      if (!toggle.checked) return;
+      sent.set(seq, now);
+      if (sent.size > 8) sent.delete(sent.keys().next().value);
+    },
+    ack(seq, now) {
+      if (!sent.has(seq)) return;
+      delay = Math.round(now - sent.get(seq));
+      sent.delete(seq);
+    },
+    draw(now) {
+      if (!toggle.checked) return;
+      frames++;
+      if (now - start < 500) return;
+      const fps = Math.round(frames * 1000 / (now - start));
+      stats.textContent = `Input ${delay} ms · ${fps} FPS`;
+      frames = 0;
+      start = now;
+    },
+  };
+}
+
 export function setupRink(sendTarget) {
-  let state, seat, previous, receivedAt, animation, lastDraw;
+  let state, seat, previous, receivedAt, animation, lastDraw, blendMs;
   let pointer, target, preview, pending, sentAt, sentSeq;
   const pressed = new Set();
+  const stats = setupStats();
 
   function stop(keepPointer = false) {
     cancelAnimationFrame(animation);
+    stats.reset();
     pressed.clear();
     target = preview = state = previous = null;
     if (!keepPointer) pointer = null;
@@ -37,6 +96,7 @@ export function setupRink(sendTarget) {
     if (seq === undefined) return;
     sentAt = now;
     sentSeq = seq;
+    stats.send(seq, now);
     pending = false;
   }
 
@@ -46,7 +106,7 @@ export function setupRink(sendTarget) {
     y = Math.round(y);
     if (target?.x === x && target?.y === y) return;
     target = { x, y };
-    preview ??= state.players[seat];
+    preview ??= positions(performance.now()).players[seat];
     pending = true;
     flush(performance.now());
   }
@@ -80,13 +140,24 @@ export function setupRink(sendTarget) {
   document.addEventListener("keydown", (event) => {
     const key = event.key.toLowerCase();
     if (!keys.has(key) || !active() || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.target.matches("input, textarea, select, [contenteditable]")) return;
+    if (event.target.matches("input:not([type=checkbox]), textarea, select, [contenteditable]")) return;
     event.preventDefault();
     if (event.repeat || pressed.has(key)) return;
     pressed.add(key);
     nudge(...keys.get(key), 22);
   });
   document.addEventListener("keyup", (event) => pressed.delete(event.key.toLowerCase()));
+
+  function positions(now) {
+    const ratio = Math.min(1, (now - receivedAt) / blendMs);
+    return {
+      puck: blend(previous.puck, state.puck, ratio),
+      players: {
+        A: blend(previous.players.A, state.players.A, ratio),
+        B: blend(previous.players.B, state.players.B, ratio),
+      },
+    };
+  }
 
   function draw() {
     const now = performance.now();
@@ -100,24 +171,26 @@ export function setupRink(sendTarget) {
     for (const key of pressed) nudge(...keys.get(key), elapsed * .65);
     flush(now);
 
-    // Never build up a queue of old positions when messages arrive in a burst.
-    const ratio = Math.min(1, (now - receivedAt) / tickMs);
-    const players = { ...state.players };
-    const opponent = seat === "A" ? "B" : "A";
-    players[opponent] = blend(previous.players[opponent], players[opponent], ratio);
-    const puck = blend(previous.puck, state.puck, ratio);
+    const { players, puck } = positions(now);
+    const own = players[seat];
+    const ack = state.players[seat].ack;
     if (target) {
-      const own = players[seat];
-      const distance = Math.hypot(target.x - preview.x, target.y - preview.y);
-      preview = blend(preview, target, distance ? Math.min(1, elapsed * 1.2 / distance) : 1);
-      if (!pending && own.ack >= sentSeq &&
-          ((own.x === target.x && own.y === target.y) || now - sentAt > 450)) {
+      const acknowledged = !pending && ack >= sentSeq;
+      const expired = acknowledged && now - sentAt > 450;
+      preview = toward(preview, expired ? own : target, elapsed * 1.2);
+      const settled = own.x === target.x && own.y === target.y;
+      if (acknowledged && (settled || (expired && preview === own))) {
         preview = target = null;
       } else {
-        players[seat] = { ...own, ...preview };
+        // A speculative move can use only part of the space left before contact.
+        const gap = Math.hypot(own.x - puck.x, own.y - puck.y) - contactDistance;
+        const lead = Math.max(0, Math.min(maxLead, gap * .7));
+        players[seat] = toward(own, preview, lead);
       }
     }
+    players[seat] = { ...players[seat], ack };
     drawBoard({ ...state, puck, players });
+    stats.draw(now);
     animation = requestAnimationFrame(draw);
   }
 
@@ -131,11 +204,19 @@ export function setupRink(sendTarget) {
     }
     const fresh = active();
     if (!fresh) stop(true);
-    receivedAt = performance.now();
-    // Snap to centre after goals, and discard interpolation across long gaps.
-    previous = fresh && frame.tick - state.tick <= 2 &&
-      frame.players.A.score === state.players.A.score && frame.players.B.score === state.players.B.score
-      ? state : frame;
+    const now = performance.now();
+    if (fresh && frame.tick - state.tick <= 2 && frame.match_id === state.match_id &&
+        frame.players.A.score === state.players.A.score && frame.players.B.score === state.players.B.score) {
+      // Continue from the current picture on an early update. Never queue old frames.
+      const current = positions(now);
+      previous = crossesPaddle(current, frame) ? frame : current;
+      blendMs = Math.max(tickMs, Math.min(2 * tickMs, .75 * blendMs + .25 * (now - receivedAt)));
+    } else {
+      previous = frame;
+      blendMs = tickMs;
+    }
+    receivedAt = now;
+    stats.ack(frame.players[seat].ack, now);
     state = frame;
     if (!fresh) {
       lastDraw = receivedAt;

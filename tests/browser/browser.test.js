@@ -94,6 +94,7 @@ test("mouse and keyboard players see the same moving paddles", { timeout: 15000 
   await host.mouse.down();
   await host.mouse.move(board.x + board.width * .2, board.y + board.height * .75, { steps: 8 });
   await host.mouse.up();
+  await guest.getByRole("checkbox", { name: "Stats" }).check();
   await guest.keyboard.press("d");
   await guest.waitForFunction(() => Number(document.querySelector("#tick").value) >= 24);
   for (const last of [hostBoard, guestBoard]) {
@@ -130,6 +131,7 @@ test("a phone drags, scores and rematches against a keyboard player", { timeout:
     assert.deepEqual(targets, []);
   }
   await phone.getByRole("heading", { name: "Round in progress" }).waitFor();
+  await phone.getByRole("checkbox", { name: "Stats" }).check();
   const board = await phone.locator("#board").boundingBox();
   const session = await phone.context().newCDPSession(phone);
   const touch = (type, fraction) => session.send("Input.dispatchTouchEvent", {
@@ -140,6 +142,8 @@ test("a phone drags, scores and rematches against a keyboard player", { timeout:
   await touch("touchEnd");
   await host.keyboard.press("ArrowUp");
   await phone.waitForFunction(() => Number(document.querySelector("#tick").value) > 40);
+  assert.match(await phone.locator("#stats").textContent(), /^Input \d+ ms · [1-9]\d* FPS$/);
+  assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 320);
   assert.ok(targets.length >= 2 && targets.length < 17);
   assert.ok(Math.abs(targets.at(-1).x - 86) < 2);
   assert.equal(phoneBoard().players.B.ack, targets.at(-1).seq);
@@ -220,6 +224,92 @@ test("local preview works before ack, rejects stale frames and stops on a stalle
   assert.equal(inputs.length, 1);
   assert.equal(await tick(page), "3");
   assert.equal(await screen(page), initial);
+});
+
+test("a delayed block cannot preview through the puck and a short gap keeps controls", async (t) => {
+  const page = await newPage(t, { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  await page.route(/\/static\/app\.js$/, (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
+  await page.route(/\/static\/board\.js$/, (route) => route.fulfill({
+    contentType: "text/javascript",
+    body: `
+      import { drawBoard as draw } from "./board.js?source";
+      export function drawBoard(frame) {
+        draw(frame);
+        if (frame?.phase === "RUNNING") window.lastDraw = frame;
+      }
+    `,
+  }));
+  await page.reload();
+  const samples = await page.evaluate(async () => {
+    const { setupRink } = await import("/static/rink.js");
+    let now = 0;
+    let draw;
+    let inputs = 0;
+    performance.now = () => now;
+    window.requestAnimationFrame = callback => { draw = callback; };
+    const rink = setupRink(() => ++inputs);
+    const update = (tick, x, y, ack) => rink.update({
+      phase: "RUNNING", tick, puck: { x: 240, y },
+      players: { A: { x, y: 620, score: 0, ack }, B: { x: 240, y: 100, score: 0, ack: 0 } },
+    }, "A");
+    const key = () => {
+      for (const type of ["keydown", "keyup"]) document.body.dispatchEvent(
+        new KeyboardEvent(type, { key: "d", bubbles: true }));
+    };
+    const board = document.querySelector("#board");
+    board.getBoundingClientRect = () => ({ left: 0, top: 0, width: 480, height: 720 });
+    board.setPointerCapture = () => {};
+    const gaps = [];
+    for (let i = 0; i <= 9; i++) {
+      now = i * 1000 / 60;
+      if (i % 2 === 0) update(i / 2, [150, 150, 150, 190, 230][i / 2], 560 + i * 15, i >= 6 ? 1 : 0);
+      if (i === 0) board.dispatchEvent(new PointerEvent("pointerdown", {
+        isPrimary: true, button: 0, clientX: 240, clientY: 620,
+      }));
+      draw();
+      const { players, puck } = window.lastDraw;
+      gaps.push(Math.hypot(players.A.x - puck.x, players.A.y - puck.y));
+    }
+    now = 335;
+    draw();
+    key();
+    const shortGap = inputs;
+    now = 410;
+    draw();
+    key();
+    const stalled = inputs;
+    update(13, 240, 360, 1);
+    key();
+    const y = window.lastDraw.puck.y;
+    now += 100;
+    update(14, 240, 390, 3);
+    now += 25;
+    draw();
+    const before = window.lastDraw.puck.y;
+    update(15, 240, 420, 3);
+    draw();
+    const after = window.lastDraw.puck.y;
+    // Four positions arrive together after a pause. The paddle dodged the puck.
+    now += 300;
+    update(20, 240, 560, 3);
+    now += 130;
+    update(21, 200, 590, 3);
+    update(22, 180, 620, 3);
+    update(23, 200, 650, 3);
+    update(24, 240, 680, 3);
+    for (let i = 0; i < 5; i++) {
+      now += 8;
+      draw();
+      const { players, puck } = window.lastDraw;
+      gaps.push(Math.hypot(players.A.x - puck.x, players.A.y - puck.y));
+    }
+    return { gaps, shortGap, stalled, recovered: inputs, y, before, after };
+  });
+  assert.ok(Math.min(...samples.gaps) >= 46, JSON.stringify(samples));
+  assert.deepEqual([samples.shortGap, samples.stalled, samples.recovered], [2, 2, 3]);
+  assert.equal(samples.y, 360);
+  assert.ok(samples.before > 360 && samples.before < 382.5);
+  assert.equal(samples.after, samples.before, "early arrival continues from the current position");
 });
 
 test("leaving pauses before forfeit and the next room resets state", { timeout: 25000 }, async (t) => {

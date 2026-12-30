@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from math import hypot
+from math import hypot, sqrt
 from typing import Literal
 
 from app.game import Seat
@@ -80,17 +80,32 @@ def _move(paddle: Paddle) -> Paddle:
     return replace(paddle, x=paddle.x + dx * fraction, y=paddle.y + dy * fraction)
 
 
-def _strike(puck: Puck, old: Paddle, paddle: Paddle) -> Puck:
-    dx, dy = puck.x - paddle.x, puck.y - paddle.y
-    distance = hypot(dx, dy)
+def _strike(puck: Puck, old: Paddle, paddle: Paddle) -> Puck | None:
+    # In the paddle's frame the puck travels along a line toward a fixed circle.
+    dx, dy = puck.x - old.x, puck.y - old.y
+    pad_vx = (paddle.x - old.x) / STEP_SECONDS
+    pad_vy = (paddle.y - old.y) / STEP_SECONDS
+    rx, ry = puck.vx - pad_vx, puck.vy - pad_vy
     contact = PADDLE_RADIUS + PUCK_RADIUS
-    if distance >= contact:
-        return puck
+    gap = dx * dx + dy * dy - contact * contact
+    hit_time = 0.0
+    if gap >= 0:
+        # First root of |offset + relative_velocity * time|² = contact².
+        closing = -(dx * rx + dy * ry)
+        speed_sq = rx * rx + ry * ry
+        discriminant = closing * closing - speed_sq * gap
+        if closing <= 0 or discriminant <= 0:
+            return None
+        hit_time = gap / (closing + sqrt(discriminant))
+        if hit_time > STEP_SECONDS:
+            return None
+        dx += rx * hit_time
+        dy += ry * hit_time
+
+    distance = hypot(dx, dy)
     nx, ny = (dx / distance, dy / distance) if distance else (0, 1)
     vx, vy = puck.vx, puck.vy
-    relative_x = vx - (paddle.x - old.x) / STEP_SECONDS
-    relative_y = vy - (paddle.y - old.y) / STEP_SECONDS
-    approach = relative_x * nx + relative_y * ny
+    approach = rx * nx + ry * ny
     if approach < 0:
         vx -= 2 * approach * nx
         vy -= 2 * approach * ny
@@ -103,7 +118,15 @@ def _strike(puck: Puck, old: Paddle, paddle: Paddle) -> Puck:
         if speed > MAX_PUCK_SPEED:
             vx *= MAX_PUCK_SPEED / speed
             vy *= MAX_PUCK_SPEED / speed
-    return Puck(paddle.x + nx * contact, paddle.y + ny * contact, vx, vy)
+    remaining = STEP_SECONDS - hit_time
+    dx = nx * contact + (vx - pad_vx) * remaining
+    dy = ny * contact + (vy - pad_vy) * remaining
+    # A paddle can still overtake the speed-limited puck after reflection.
+    distance = hypot(dx, dy)
+    if distance < contact:
+        dx *= contact / distance
+        dy *= contact / distance
+    return Puck(paddle.x + dx, paddle.y + dy, vx, vy)
 
 
 def _goal(state: Rink, scorer: Seat) -> Rink:
@@ -133,11 +156,26 @@ def step(state: Rink, targets: Mapping[Seat, Point]) -> Rink:
         a, b = _move(a), _move(b)
         if state.serve_ticks:
             continue
-        puck = replace(
-            puck, x=puck.x + puck.vx * STEP_SECONDS, y=puck.y + puck.vy * STEP_SECONDS
-        )
-        puck = _strike(puck, old_a, a)
-        puck = _strike(puck, old_b, b)
+        # A puck crossing midfield must reach the paddle in its own half first.
+        first, second = (old_a, a), (old_b, b)
+        if puck.y < HEIGHT / 2:
+            first, second = second, first
+        hit = _strike(puck, *first)
+        other = second[1]
+        if hit is None:
+            hit = _strike(puck, *second)
+            other = first[1]
+        if hit:
+            puck = hit
+            # Both paddles can pinch the rebound. The centre line is always clear.
+            if hypot(puck.x - other.x, puck.y - other.y) < CENTER_CLEARANCE:
+                puck = replace(puck, y=HEIGHT / 2)
+        else:
+            puck = replace(
+                puck,
+                x=puck.x + puck.vx * STEP_SECONDS,
+                y=puck.y + puck.vy * STEP_SECONDS,
+            )
         x, y, vx, vy = puck.x, puck.y, puck.vx, puck.vy
         if x < PUCK_RADIUS:
             x, vx = PUCK_RADIUS, abs(vx)

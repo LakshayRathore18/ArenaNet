@@ -61,7 +61,11 @@
           <p id="rematch-status" role="status"></p>
         </div>
         <p class="hint">Drag on the rink or use arrows / WASD.</p>
-        <p class="tick-line">Tick <output id="tick" aria-live="off">0</output></p>
+        <div class="tick-line">
+          <span>Tick <output id="tick" aria-live="off">0</output></span>
+          <label><input id="stats-toggle" type="checkbox"> Stats</label>
+          <span id="stats" aria-live="off"></span>
+        </div>
       </section>
       <div class="arena">
         <canvas id="board" width="480" height="720" role="img" aria-label="Air hockey rink. Defend the bottom goal."></canvas>

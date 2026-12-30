@@ -112,7 +112,15 @@ h2 { font-size: 1.25rem; line-height: 1.25; }
 .scores small { color: var(--muted); font-size: .65rem; }
 #seat[data-seat="B"], #score-b, .scores span:last-child { color: var(--coral); }
 .hint, .tick-line { color: var(--muted); font-size: .9rem; }
-.tick-line { font-variant-numeric: tabular-nums; }
+.tick-line {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  font-variant-numeric: tabular-nums;
+}
+.tick-line label { display: flex; align-items: center; font: inherit; cursor: pointer; }
+#stats-toggle { width: 1rem; min-height: 1rem; margin: .25rem .3rem .25rem 0; accent-color: var(--ice); }
+#stats { color: var(--ice); }
 .arena { position: relative; width: min(48vw, (100svh - 2rem) * 2 / 3, 36rem); }
 #board {
   width: 100%;

@@ -1,6 +1,6 @@
 # Session handoff
 
-**Current checkpoint · Render Blueprint validated locally. The owner reported phone lag and freezes while the laptop ran smoothly. Hosted deployment and a complete two-person result are pending.**
+**Current checkpoint · The owner deployed 41a16d1 to Render. P3.9 collision and display fixes passed local checks. A manual code deploy and two-person verification are pending.**
 
 - The owner authorized Phase 5 on 2026-12-30. The original Grid Duel Windows loopback baseline met the targets at ten simulated pairs in three trials. [Tracker](../TODO.md) · [Baseline](benchmarks/2026-12-30-loopback.md)
 - The Windows `.venv` is ready. The test servers have stopped. Use the [startup instructions](../README.md#run-locally). Playwright is separate under `tests/browser/`.
@@ -25,6 +25,14 @@ Replace the current checkpoint with the latest verified state. Append compact ev
 | Next action | One eligible task ID, prerequisite and first file to read |
 
 ## Implementation evidence
+
+### 2026-12-30 · P3.9 · Gameplay accuracy and synchronization based on 41a16d1
+
+- The owner confirmed the Render deployment, reported less phone lag with occasional missed blocks and approved the gameplay accuracy proposal. PowerShell `Invoke-WebRequest` returned 200 on the hosted health and lobby routes. The three hosted JS modules matched 41a16d1 after line ending normalization. No independent public WebSocket timing sample was taken.
+- Amended ADR 009, roadmap, architecture, tracker, README, testing guide and interview notes. In `app/hockey.py` the server checks relative motion for first contact, uses remaining rebound time and keeps a pinched puck clear. In `web/rink.js`, `index.html` and `style.css` the client limits preview near contact, adapts interpolation, skips misleading blends on bursts, suspends input after 250 ms and offers optional input acknowledgement time and draw rate.
+- In `tests/test_hockey.py` the previous code failed two end-specific edge shots, a moving graze and remaining rebound travel. Two more cases caught center overlap during development. Idle replay still ended B 5–4 at tick 393. A TestClient shutdown race interrupted one default run after the Render assertions passed. `tests/test_render.py` now checks a repeated create is rejected and awaits the server close. On Windows in the virtual environment, `python -m pytest -q --tb=short` passed 128 with four opt-in skips. With `ARENA_RUN_LIVE=1` all 132 passed. `python -m ruff check .` and `python -m ruff format --check .` passed.
+- In `tests/browser/browser.test.js` the old preview overlapped the puck center after a two-tick input delay and ignored input during a 202 ms gap. An additional four-update burst cut across a paddle before the bearing guard. Both replays now preserve separation. Ran `node --test tests/browser/browser.test.js` with Edge, `ARENA_BROWSER_MEASURE=1` and `python -m tools.bench_server <port>` on loopback with the Render environment simulated as in P3.8. All 11 passed, including phone controls, Stats, shared result and rematch. Five emulated touches took 13.1–14.2 ms to the first movement draw and 30.6–64.5 ms to the acknowledged draw. These are local browser samples. The existing Uvicorn WebSocket deprecation warning remains.
+- The replays establish possible causes. Late inputs can still miss, and physical phone performance after these changes is unknown. Next is **P3.4** after a manual Render deploy between games. Follow [human checks](TESTING.md#human-gate) and record device/browser versions, common result, final tick, rematch and any observed lag with Stats enabled. Storage remains undecided.
 
 ### 2026-12-30 · P3.8 · Render preparation based on c5e3864
 

@@ -44,7 +44,7 @@ Pausing a live client's reads left its connection silent until the server's hear
 
 ### 2026-12-30 · P3 · What does the browser decide?
 
-Air hockey previews a bounded paddle target while the server resolves both players’ movement, collisions and goals. A stalled feed drops the preview and restores the last confirmed positions. Compare the first local draw with the first server acknowledgement. They measure different parts of the same interaction. [Air hockey decision](adr/009-air-hockey.md)
+An apparent missed block has two reproducible causes. A grazing shot can enter and leave the contact circle between physics samples. Subtracting the paddle motion makes the circle stationary so we can solve for the first contact along a line. Separately, a phone can preview a late swipe before the server receives it. The preview now shrinks near the puck. A stalled feed restores confirmed positions. Compare draw rate and target acknowledgement time using Stats. The latter includes server scheduling and network travel. [Air hockey decision](adr/009-air-hockey.md)
 
 In the original Grid Duel browser, the client sent a direction and sequence number and drew the next server snapshot. It can animate the countdown locally, but only the server advances the phase or board. In the browser tests, a stopped stream left the board fixed, and both players drew the same board at the end of a live match. Keyboard automation verified the UI and protocol path. The human playtest adds evidence about interaction on two independently focused devices. [Browser tests](../tests/browser/browser.test.js) · [Two-device guide](TWO_DEVICE_DEMO.md)
 

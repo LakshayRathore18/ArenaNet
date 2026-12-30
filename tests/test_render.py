@@ -25,6 +25,12 @@ def test_render_uses_assigned_origin_and_hides_metrics(monkeypatch):
             ws.send_json({"v": 1, "type": "create", "game": "hockey"})
             assert ws.receive_json()["seat"] == "A"
             assert ws.receive_json()["phase"] == "WAITING"
+            # Wait for a server close before TestClient cancels its socket task.
+            ws.send_json({"v": 1, "type": "create", "game": "hockey"})
+            assert ws.receive_json()["reason"] == "invalid"
+            with pytest.raises(WebSocketDisconnect) as exc:
+                ws.receive_json()
+            assert exc.value.code == 1008
 
 
 def test_render_missing_url_requires_explicit_origin(monkeypatch):

@@ -7,3 +7,9 @@
 **Choice.** Use a 30 Hz authoritative rink with four collision substeps per tick, full replaceable snapshots and the existing room, reconnect and rematch paths. Send bounded paddle targets. Preview the local paddle at display cadence and interpolate recent server positions for the opponent and puck. Stop preview on stale data. Both players defend the near goal. The server alone decides hits and goals. Preserve the original v1 messages for existing clients and benchmarks. The browser explicitly requests hockey on admission.
 
 **Costs and review.** More frequent snapshots cost CPU and bandwidth. Local preview can disagree briefly with a server hit. Compare input to local draw and acknowledged position, test a stalled stream and compare both terminal states. Revisit if the two-device check shows persistent correction jumps, missed hits or room overruns. [Verification](../TESTING.md#browser-checks)
+
+## P3.9 amendment · Adopted 2026-12-30
+
+The owner reported occasional pass-throughs on Render. A 900-unit/s shot offset by 45.9 units crossed inside the 46-unit contact distance between samples. Separately, delaying a target two ticks put the preview directly over the puck while the server recorded a miss. Neither replay identifies the cause of a particular hosted shot.
+
+Sweep relative motion for first contact within each existing substep. Keep the tick rate, speed limits and server ownership. On the client, interpolate the three bodies together and limit local preview by the remaining gap to the puck. This trades some visible lead near impact for a more accurate block. Adapt smoothing within a bounded window and allow short interruptions up to 250 ms before suspending controls. A 200 ms simulated stream previously disabled input between updates. Measure the actual target-to-acknowledgement interval and draw rate on demand without additional network messages.

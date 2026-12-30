@@ -55,6 +55,8 @@ Anyone can reach the service and create a room. Use it for a small playtest with
 3. Refresh the same tab during countdown or play to recover your seat. When the server detects a disconnect, play pauses and the seat has up to 10 seconds to return. If the grace period expires with one player connected, that player wins by forfeit.
 4. At the result screen, both players can select **Rematch** within 30 seconds to start another round in the same room. Select **Leave room** to return to the lobby and clear that tab's saved seat.
 
+For a lag check, turn on **Stats** and move your paddle. **Input** shows the last time in milliseconds from sending a target to receiving its server acknowledgement, including the wait for a game tick. **FPS** counts rink draws per second. The paddle preview follows the server more closely near the puck, so a late swipe can still miss.
+
 To play across two devices, such as a laptop and a phone, use the [two-device guide](docs/TWO_DEVICE_DEMO.md).
 
 ## Try a networked match

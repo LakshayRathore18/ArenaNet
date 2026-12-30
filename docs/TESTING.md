@@ -4,7 +4,7 @@ For local setup and verification see the [README](../README.md#run-locally) and 
 
 ## Deterministic fixtures
 
-For the browser game run `python -m pytest -q tests/test_hockey.py`. Verify target bounds, input ordering, rail rebounds, moving strikes, goal reset, five-goal freeze, stale messages and rematch. With idle paddles B wins 5–4 on tick 393.
+For the browser game run `python -m pytest -q tests/test_hockey.py`. Verify target bounds, input ordering, rail rebounds, moving strikes, goal reset, five-goal freeze, stale messages and rematch. A 900-unit/s shot offset 45.9 units must deflect at both ends. Offsets 46 and 46.1 continue straight. Check remaining rebound travel and release from a center pinch. With idle paddles B wins 5–4 on tick 393.
 
 ### Original Grid Duel workload
 
@@ -49,6 +49,8 @@ Enable `ARENA_RUN_LIVE=1` to exercise real TCP connections and transport setting
 ## Browser checks
 
 The browser tests use independent Playwright contexts against a running server. They check invites and errors, mouse and keyboard control, a touch drag on a rotated rink, small portrait and landscape layouts, shared scores and terminal state, same-room rematch, forfeit, replacement and refresh. A mocked socket checks movement before acknowledgement, stale revision rejection and stopping after a stalled feed. Set `ARENA_BROWSER_MEASURE=1` to time focused keydown and emulated pointerdown through the first movement draw and first acknowledged draw. [Browser tests](../tests/browser/browser.test.js) · [Run instructions](../README.md#run-the-browser-tests)
+
+The delayed-block test replays a two-tick delay with a controlled clock. Check paddle and puck separation, input through a 202 ms gap, suspension beyond 250 ms, recovery and interpolation under early and burst arrivals. The phone test checks Stats on a 320 px display. During human play, enable Stats, steer and record Input and FPS if a missed block occurs. Note whether the paddle was stationary or moving.
 
 ## Human gate
 

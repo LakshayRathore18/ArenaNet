@@ -57,6 +57,49 @@ def test_paddle_rebounds_and_fast_strike():
     assert hit.vy < 0 and hypot(hit.vx, hit.vy) <= MAX_PUCK_SPEED
 
 
+@pytest.mark.parametrize("direction", [1, -1])
+def test_edge_contact_between_samples_on_either_end(direction):
+    # Nearest two samples are 3.75 units either side of the paddle centre.
+    y = 620 if direction == 1 else 100
+    puck = Puck(285.9, y - direction * 18.75, 0, direction * 900)
+    hit = step(Rink(puck=puck), {}).puck
+    assert hit.vx > 0 and hit.x > puck.x
+    assert hypot(hit.vx, hit.vy) == pytest.approx(MAX_PUCK_SPEED)
+
+
+@pytest.mark.parametrize("x", [286, 286.1])
+def test_tangent_and_clear_miss_keep_velocity(x):
+    shot = Puck(x, 601.25, 0, 900)
+    assert step(Rink(puck=shot), {}).puck == replace(shot, y=631.25)
+
+
+def test_moving_paddle_sweeps_an_edge_and_cannot_pull_a_departing_puck():
+    # Opposite motion crosses y=620 in the first substep.
+    shot = Puck(285.9, 611.25, 0, 900)
+    hit = step(Rink(puck=shot), {"A": (240, 406)}).puck
+    assert hit.vx > 0 and hypot(hit.vx, hit.vy) <= MAX_PUCK_SPEED
+    outgoing = Puck(240, 574, 0, -900)
+    assert step(Rink(puck=outgoing), {"A": (240, 658)}).puck.y == 544
+
+
+def test_rebound_uses_remaining_time_in_substep():
+    shot = Puck(240, 568, 0, 900)
+    # Six units to reach the paddle, then 24 units back.
+    assert step(Rink(puck=shot), {}).puck == Puck(240, 550, 0, -900)
+
+
+@pytest.mark.parametrize("vy", [-900, 900])
+def test_puck_between_touching_paddles_stays_clear_until_released(vy):
+    state = Rink(
+        a=Paddle(240, 406, (240, 406)),
+        b=Paddle(240, 314, (240, 314)),
+        puck=Puck(240, 360, 0, vy),
+    )
+    pinned = step(state, {})
+    assert pinned.puck.y == 360
+    assert step(pinned, {"A": (240, 620), "B": (240, 100)}).puck.y != 360
+
+
 def test_flat_hit_leaves_the_horizontal_lane():
     puck = step(Rink(puck=Puck(190, 620, 720, 0)), {}).puck
     assert puck.vx < 0 and puck.vy < 0
