@@ -70,6 +70,23 @@ ARENA_RUN_LIVE=1 python -m pytest -q tests/test_live.py
 
 The default test command skips these loopback tests. For custom clients, use the [v1 wire examples](ARCHITECTURE.md#example-messages-for-tests).
 
+## Measure local performance
+
+The server exposes aggregate counters and timing buckets. Run the following command from the project root against a running server with the virtual environment active. [Local metrics](http://127.0.0.1:8000/metrics)
+
+```text
+python tools/load.py --url ws://127.0.0.1:8000/ws --pairs 1 --warmup 30 --duration 300 --seed 42
+```
+
+On native Windows, the benchmark runner starts and stops its own servers on loopback port 8765. The default matrix runs nine trials and takes about 50 minutes. Results go in `.bench`, which Git ignores.
+
+```powershell
+& ./tools/benchmark.ps1 -Output .bench/phase5-baseline
+python -m tools.summarize .bench/phase5-baseline
+```
+
+The baseline met both latency targets at ten pairs in three trials. See the workload, thresholds and per-trial results. [Measurement contract](docs/TESTING.md#p5-measurement-contract) · [Loopback baseline](docs/benchmarks/2026-12-30-loopback.md)
+
 ## Run the browser tests
 
 The app runs with Python alone. The optional browser tests use Node.js 20 or newer and exercise the live server with independent browser contexts. Start ArenaNet with the local command above, then run these commands in another PowerShell shell to use installed Microsoft Edge.

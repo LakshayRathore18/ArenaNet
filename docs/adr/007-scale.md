@@ -1,6 +1,6 @@
 # 007 · Scale by evidence and preserve ownership
 
-**Proposed** · [Measurement plan](../TESTING.md) · [Matching service study](../RESEARCH.md#source-audit)
+**Adopted in Phase 5 · 2026-12-30** · [Measurement plan](../TESTING.md) · [Matching service study](../RESEARCH.md#source-audit)
 
 **Problem.** Multiplying workers on the same port can send a join to a process with no knowledge of that invite. There is no current evidence that the demo needs more than one process.
 

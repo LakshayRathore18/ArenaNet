@@ -5,10 +5,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from math import ceil
 from secrets import compare_digest, token_urlsafe
-from time import monotonic
+from time import monotonic, perf_counter
 from typing import Literal
 
 from app.game import Seat, is_reverse, new_game, step
+from app.metrics import Metrics, lifecycle
 from app.protocol import (
     ErrorReason,
     MatchOutcome,
@@ -35,10 +36,12 @@ class Outbox:
         self._latest: asyncio.Queue[str | None] = asyncio.Queue(maxsize=1)
         self.replaced = False
 
-    def publish(self, frame: str | None) -> None:
+    def publish(self, frame: str | None) -> bool:
+        replaced = False
         if self._latest.full():
-            self._latest.get_nowait()
+            replaced = self._latest.get_nowait() is not None
         self._latest.put_nowait(frame)
+        return replaced
 
     async def receive(self) -> str | None:
         return await self._latest.get()
@@ -91,10 +94,12 @@ class Room:
         creator: Outbox,
         *,
         clock: Callable[[], float] = monotonic,
+        metrics: Metrics | None = None,
     ) -> None:
         self.match_id = match_id
         self.code = code
         self.clock = clock
+        self.metrics = metrics if metrics is not None else Metrics()
         self.board = new_game()
         self.phase: Phase = "WAITING"
         self.outcome: MatchOutcome | None = None
@@ -114,6 +119,10 @@ class Room:
         self.seats: dict[Seat, PlayerSeat] = {}
         self.created = self._claim("A", creator)
         self._publish(now)
+        self._event("created")
+
+    def _event(self, event: str, reason: str | None = None) -> None:
+        lifecycle(event, self.match_id, self.phase, self.board.tick, reason)
 
     def _claim(self, seat: Seat, connection: Outbox) -> Accepted:
         player = PlayerSeat(connection, token_urlsafe(32))
@@ -140,6 +149,8 @@ class Room:
                     self._update_pause(now)
                 else:
                     self._publish(now)
+                self.metrics.totals["resumes"] += 1
+                self._event("resumed")
                 return self._welcome(seat, player)
         return "unavailable"
 
@@ -149,8 +160,9 @@ class Room:
                 return seat
         return None
 
-    def _publish(self, now: float) -> None:
+    def _publish(self, now: float, *, active_step: bool = False) -> None:
         self.rev += 1
+        started = perf_counter()
         frame = snapshot(
             self.match_id,
             self.rev,
@@ -165,17 +177,23 @@ class Room:
             },
             self.outcome,
         )
+        if active_step:
+            self.metrics.serialization_ms.observe(perf_counter() - started)
         for player in self.seats.values():
-            if player.connection is not None:
-                player.connection.publish(frame)
+            if player.connection is not None and player.connection.publish(frame):
+                self.metrics.totals["snapshots_replaced"] += 1
 
-    def _finish(self, now: float, outcome: MatchOutcome) -> None:
+    def _finish(
+        self, now: float, outcome: MatchOutcome, *, active_step: bool = False
+    ) -> None:
         self.phase = "FINISHED"
         self.outcome = outcome
         self.deadline = now + RETENTION_SECONDS
         for player in self.seats.values():
             player.pending = None
-        self._publish(now)
+        self._publish(now, active_step=active_step)
+        self.metrics.totals["completions"] += 1
+        self._event("finished", outcome.reason)
 
     def _is_reverse(self, seat: Seat, turn: Turn) -> bool:
         player = self.board.a if seat == "A" else self.board.b
@@ -195,6 +213,7 @@ class Room:
             self.pause_used += now - self.paused_since
             delay = self.countdown_left if self.phase == "COUNTDOWN" else TICK_SECONDS
             self.deadline = now + delay
+            self._event("unpaused")
         self._publish(now)
 
     def _pause(self, now: float, player: PlayerSeat) -> None:
@@ -205,6 +224,7 @@ class Room:
             )
             self.paused_since = now
             self.phase = "PAUSED"
+            self._event("paused", "disconnect")
             for seat in self.seats.values():
                 seat.pending = None
         player.absent_until = now + GRACE_SECONDS
@@ -232,6 +252,7 @@ class Room:
             self.phase = "RUNNING"
             self.deadline = now + TICK_SECONDS
             self._publish(now)
+            self._event("started")
             return True
 
         turns = {}
@@ -243,17 +264,24 @@ class Room:
                 player.ack = pending.seq
 
         self.last_tick_lateness_seconds = now - self.deadline
+        self.metrics.tick_lateness_ms.observe(self.last_tick_lateness_seconds)
+        started = perf_counter()
         self.board = step(self.board, turns)
+        self.metrics.step_ms.observe(perf_counter() - started)
+        self.metrics.totals["turns_consumed"] += len(turns)
         if self.board.outcome is not None:
             self._finish(
-                now, MatchOutcome(self.board.outcome.winner, self.board.outcome.reason)
+                now,
+                MatchOutcome(self.board.outcome.winner, self.board.outcome.reason),
+                active_step=True,
             )
         else:
             self.deadline += TICK_SECONDS
             if self.deadline <= now:
                 self.overruns += 1
+                self.metrics.totals["overruns"] += 1
                 self.deadline = now + TICK_SECONDS
-            self._publish(now)
+            self._publish(now, active_step=True)
         return True
 
     def _dispatch(self, command: Command, now: float) -> bool:
@@ -271,6 +299,7 @@ class Room:
                     self.phase = "COUNTDOWN"
                     self.deadline = now + COUNTDOWN_SECONDS
                     self._publish(now)
+                    self._event("joined")
                     command.reply.set_result(accepted)
                 else:
                     command.reply.set_result("full")
@@ -278,6 +307,8 @@ class Room:
 
         seat = self._find_seat(command.connection)
         if seat is None:
+            if isinstance(command, Input):
+                self.metrics.totals["turns_rejected"] += 1
             return True
         player = self.seats[seat]
         if isinstance(command, Disconnect):
@@ -288,10 +319,16 @@ class Room:
                 self._publish(now)
             else:
                 self._pause(now, player)
-        elif self.phase == "RUNNING":
+        else:
             last = player.pending.seq if player.pending is not None else player.ack
-            if command.turn.seq > last and not self._is_reverse(seat, command.turn):
+            if (
+                self.phase == "RUNNING"
+                and command.turn.seq > last
+                and not self._is_reverse(seat, command.turn)
+            ):
                 player.pending = command.turn
+            else:
+                self.metrics.totals["turns_rejected"] += 1
         return True
 
     @staticmethod
@@ -306,6 +343,9 @@ class Room:
             self.commands.put_nowait(command)
         except asyncio.QueueFull:
             return False
+        self.metrics.command_queue_peak = max(
+            self.metrics.command_queue_peak, self.commands.qsize()
+        )
         if self.commands.full():
             self._space_available.clear()
         return True
@@ -330,6 +370,8 @@ class Room:
             await self._space_available.wait()
 
     def close(self) -> None:
+        if not self.closed.is_set():
+            self._event("retired")
         self.closed.set()
         self._space_available.set()
         for player in self.seats.values():

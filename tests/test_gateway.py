@@ -32,6 +32,11 @@ def test_exact_origin_required_and_override_supported(monkeypatch, client):
     ):
         ws.send_json({"v": 1, "type": "create"})
         assert ws.receive_json()["seat"] == "A"
+        assert ws.receive_json()["phase"] == "WAITING"
+        ws.send_json({"v": 1, "type": "create"})
+        assert ws.receive_json()["reason"] == "invalid"
+        with pytest.raises(WebSocketDisconnect):
+            ws.receive_text()
 
 
 @pytest.mark.parametrize(

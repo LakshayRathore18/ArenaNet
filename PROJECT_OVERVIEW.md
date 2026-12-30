@@ -1,6 +1,6 @@
 # ArenaNet | Project overview
 
-Two browsers can create, join and play a full match through the local server. The page renders complete snapshots from the WebSocket connection and can recover its seat after a refresh during play. A match also runs directly in Python for rules testing. The human playtest and measurements are still ahead. [Play instructions](README.md#play-in-the-browser) · [Task tracker](TODO.md)
+Two browsers can create, join and play a full match through the local server. The page renders complete snapshots from the WebSocket connection and can recover its seat after a refresh during play. A match also runs directly in Python for rules testing. The server passed the local ten-pair workload across three trials. The two-person LAN playtest is pending. [Play instructions](README.md#play-in-the-browser) · [Loopback baseline](docs/benchmarks/2026-12-30-loopback.md) · [Task tracker](TODO.md)
 
 ## What you will show
 
@@ -28,7 +28,7 @@ A small finite board makes the cost of sending the whole state easy to measure. 
 3. The server sends a complete board with a tick number and the sequence numbers consumed. If a slow screen misses an intermediate picture, the next picture still makes sense.
 4. Both browsers draw the board. The server alone ends the round. If enabled, PostgreSQL stores a short result after play.
 
-FastAPI serves the page and accepts connections. Uvicorn runs one Python process. Asyncio lets rooms take turns on one event loop while sockets wait for data. Long CPU work would delay every room, so tests will measure timing as the number of rooms rises. A C++ rewrite would need evidence that simulation dominates that cost.
+FastAPI serves the page and accepts connections. Uvicorn runs one Python process. Asyncio lets rooms take turns on one event loop while sockets wait for data. The benchmark tracks timing as the number of rooms rises. At the highest tested tier, peak occupancy reached 70 of 100 room slots and the simulation step p99 stayed in the at-most-1 ms bucket. [Loopback baseline](docs/benchmarks/2026-12-30-loopback.md)
 
 ## Scope and stopping points
 

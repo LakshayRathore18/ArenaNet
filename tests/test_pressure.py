@@ -2,9 +2,10 @@ import asyncio
 import json
 
 import pytest
-from starlette.websockets import WebSocket
+from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from app import gateway
+from app.metrics import Metrics
 from app.protocol import Turn
 from app.registry import Registry
 from app.room import COMMAND_CAPACITY, Accepted, Outbox, Room
@@ -48,6 +49,21 @@ class LocalSocket:
 
 async def read(peer):
     return json.loads(await asyncio.wait_for(peer.receive(), 2))
+
+
+@pytest.mark.asyncio
+async def test_pending_snapshot_skips_transport_after_reader_observes_disconnect():
+    local = LocalSocket()
+    await local.socket.accept()
+    await local.receive()
+    local.disconnect()
+    assert (await local.socket.receive())["type"] == "websocket.disconnect"
+
+    metrics = Metrics()
+    with pytest.raises(WebSocketDisconnect):
+        await gateway._send(local.socket, "{}", metrics)
+    assert local.outgoing.empty()
+    assert metrics.totals["messages_sent"] == 0
 
 
 @pytest.mark.asyncio

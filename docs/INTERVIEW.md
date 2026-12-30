@@ -1,6 +1,6 @@
 # Interview rehearsal
 
-The engineering journal records verified work. The demo includes browser play and reconnection. Measurements are planned for Phase 5.
+The engineering journal records verified work. The demo includes browser play and reconnection, with a measured Windows loopback baseline. [Baseline](benchmarks/2026-12-30-loopback.md)
 
 ## Opening
 
@@ -32,6 +32,10 @@ Rehearse in advance on the same private network. Keep a labeled recording of a r
 ## Engineering journal
 
 For each important issue, add a short entry with date and task, observed symptom, smallest reproduction, explanation, alternatives, selected fix, regression test or run link, before/after evidence and remaining limitation. Distinguish a design exercise from a bug actually seen. If no optimization was justified, explain why the baseline was sufficient.
+
+### 2026-12-30 · P5 · What limits this workload?
+
+The loopback driver found zero disagreements in 3,100 completed rounds. The ten-pair runs averaged about four moving rooms as others counted down. Roughly 59 finished rooms remained in the registry because the server keeps each result for 30 seconds. The peak was 70 of 100 slots while the server used under 10% of one logical core. Explain why a fixed number of rematching pairs produces an occupancy limit under this workload, and why one tested tier gives a bounded capacity claim. [Loopback baseline](benchmarks/2026-12-30-loopback.md)
 
 ### 2026-12-30 · P4 · When does recovery time start?
 

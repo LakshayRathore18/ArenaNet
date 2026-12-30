@@ -8,6 +8,7 @@ from secrets import choice
 from time import monotonic
 from uuid import uuid4
 
+from app.metrics import Metrics
 from app.protocol import CODE_ALPHABET, CODE_LENGTH, ErrorReason
 from app.room import Outbox, Room
 
@@ -34,6 +35,7 @@ class Registry:
         self._code_factory = code_factory
         self._capacity = capacity
         self.accepting = True
+        self.metrics = Metrics()
 
     def create(self, connection: Outbox) -> Room | ErrorReason:
         if not self.accepting or len(self.rooms) >= self._capacity:
@@ -42,7 +44,13 @@ class Registry:
         for _ in range(CODE_ATTEMPTS):
             code = self._code_factory()
             if code not in self.rooms:
-                room = Room(str(uuid4()), code, connection, clock=self._clock)
+                room = Room(
+                    str(uuid4()),
+                    code,
+                    connection,
+                    clock=self._clock,
+                    metrics=self.metrics,
+                )
                 self.rooms[code] = room
                 task = asyncio.create_task(
                     self._run(room), name=f"room:{room.match_id}"

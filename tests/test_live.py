@@ -6,6 +6,7 @@ import os
 import re
 import sys
 from contextlib import AsyncExitStack
+from time import perf_counter
 
 import pytest
 import pytest_asyncio
@@ -229,15 +230,28 @@ async def test_live_resume_restores_board_and_closes_replaced_socket(live_server
         await send(b, "join", code=fields["code"])
         assert (await receive(b))["seat"] == "B"
         await collect(b, "RUNNING")
+        closed_at = perf_counter()
         await a.close()
         paused = await collect(b, "PAUSED")
+        pause_seen = perf_counter()
         frozen = paused[max(paused)]
+        resume_started = perf_counter()
         await send(fresh, "resume", **fields)
         assert await receive(fresh) == welcome
         restored = await receive(fresh)
         assert restored["phase"] == "RUNNING"
         assert restored["tick"] == frozen["tick"]
         assert restored["occupied"] == frozen["occupied"]
+        print(
+            json.dumps(
+                {
+                    "case": "explicit_close",
+                    "close_to_pause_received_ms": (pause_seen - closed_at) * 1000,
+                    "resume_to_snapshot_ms": (perf_counter() - resume_started) * 1000,
+                    "grace_at_detection_ms": frozen["remaining_ms"],
+                }
+            )
+        )
         await send(latest, "resume", **fields)
         assert await receive(latest) == welcome
         await asyncio.wait_for(fresh.wait_closed(), 3)
@@ -252,8 +266,7 @@ async def test_live_heartbeat_starts_grace_for_a_silent_receiver(live_server):
         await send(a, "create")
         created = await receive(a)
         assert (await receive(a))["phase"] == "WAITING"
-        clock = asyncio.get_running_loop().time
-        silent_since = clock()
+        silent_since = perf_counter()
         a.transport.pause_reading()
         try:
             # Let the first ping go unanswered while there is no board to advance.
@@ -263,10 +276,12 @@ async def test_live_heartbeat_starts_grace_for_a_silent_receiver(live_server):
                 assert (await receive(b))["seat"] == "B"
                 states = await collect(b, "PAUSED")
                 paused = states[max(states)]
-                assert 9 <= clock() - silent_since < 16
+                detected = perf_counter() - silent_since
+                assert 9 <= detected < 16
                 assert 9999 <= paused["remaining_ms"] <= 10001
                 assert not paused["players"]["A"]["connected"]
                 assert paused["outcome"] is None
+                resume_started = perf_counter()
                 async with connect(url, origin=origin, proxy=None) as restored:
                     await send(
                         restored, "resume", code=created["code"], token=created["token"]
@@ -275,6 +290,19 @@ async def test_live_heartbeat_starts_grace_for_a_silent_receiver(live_server):
                     snapshot = await receive(restored)
                     assert snapshot["players"]["A"]["connected"]
                     assert snapshot["tick"] == paused["tick"]
+                    print(
+                        json.dumps(
+                            {
+                                "case": "silent_receiver",
+                                "silence_to_pause_received_ms": detected * 1000,
+                                "resume_to_snapshot_ms": (
+                                    perf_counter() - resume_started
+                                )
+                                * 1000,
+                                "grace_at_detection_ms": paused["remaining_ms"],
+                            }
+                        )
+                    )
         finally:
             a.transport.resume_reading()
         await asyncio.wait_for(a.wait_closed(), 3)

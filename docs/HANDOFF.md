@@ -1,11 +1,11 @@
 # Session handoff
 
-**Current checkpoint · Phase 4 recovery verified on loopback. Two-person playtest pending.**
+**Current checkpoint · Phase 5 baseline verified on loopback. Two-person playtest pending.**
 
-- The owner authorized Phase 4 on 2026-12-30. The browser can restore an active seat after refresh, and the server bounds pause time and isolates slow connections. The [tracker](../TODO.md) owns task status. Elective storage is undecided.
+- The owner authorized Phase 5 on 2026-12-30. The Windows loopback baseline met the targets at ten simulated pairs in three trials. [Tracker](../TODO.md) · [Baseline](benchmarks/2026-12-30-loopback.md)
 - The Windows `.venv` is ready. The test servers have stopped. Use the [startup instructions](../README.md#run-locally). Playwright is separate under `tests/browser/`.
 - P3.4 needs two people playing on independently focused browsers. Follow the [two-device guide](TWO_DEVICE_DEMO.md) and add the human run receipt below. The automated tests supply browser and protocol evidence.
-- Next is **P5.1** when authorized. Start with the [measurement contract](TESTING.md#p5-measurement-contract). The [roadmap](ROADMAP.md#p3--human-playable-milestone) allows measurement work while the human run is being scheduled. P3.4 is required for final signoff.
+- The next engineering phase is elective P6. If the owner selects storage, start with **P6.1** and the [storage decision](adr/006-storage.md). If the owner skips storage, record the deferral in the tracker. P3.4 is required for final signoff.
 
 ## Minimum context for the next session
 
@@ -25,6 +25,19 @@ Replace the current checkpoint with the latest verified state. Append compact ev
 | Next action | One eligible task ID, prerequisite and first file to read |
 
 ## Implementation evidence
+
+### 2026-12-30 · Phase 5 · Measurements · based on b78014a
+
+- P5.4 compared retained occupancy against the 100-room cap and checked server CPU, driver lag, queue pressure and step time. The report records a 70-room peak, zero overruns and server use of 9.17–9.58% of one logical core at ten pairs. Kept the current runtime and retention policy for the measured workload. Updated the README, overview, architecture, testing guide, interview notes, tracker and ADR index. [Bottleneck evaluation](benchmarks/2026-12-30-loopback.md#room-slot-pressure)
+- Phase gate on native Windows used Python 3.12.13, Node 22.13.1, Playwright 1.66.1 and Edge 159.0.4402.78. `python -m pytest -q --tb=short` passed 98 tests with four opt-in skips. With `ARENA_RUN_LIVE=1`, `python -m pytest -q -s --tb=short` passed all 102 tests. With `ARENA_BROWSER_CHANNEL=msedge` and `ARENA_BROWSER_MEASURE=1`, `npm.cmd --prefix tests/browser test` passed all nine cases against a local live-test server. `python -m pip check`, `python -m ruff check .`, `python -m ruff format --check .` and the local Markdown link check passed. The two-person LAN trial still needs human evidence.
+
+- P5.3 ran `& ./tools/benchmark.ps1 -Output .bench/phase5-final` and generated tables with `python -m tools.summarize .bench/phase5-final`. All nine windows met the timing and agreement targets. The driver checked 3,100 complete rounds and 70,462 shared revisions. The separate `-CheckRetention` smoke run returned to zero rooms and sockets. The evidence archive passed integrity and source-blob checks. Recovery and focused Edge draw timings are documented in the [dated baseline](benchmarks/2026-12-30-loopback.md). Next is P5.4.
+
+- During P5.3 the first sampler read the Windows venv redirector, which showed roughly 6 MiB and negligible CPU for both programs. The runner now samples the interpreter child. The next attempt caught a normal-close race in which the writer reached Uvicorn after the reader processed disconnect. The prior one-pair trial is preserved in `.bench/phase5-baseline-v2`. The writer now stops before that send. The pressure regression in `tests/test_pressure.py` and the gateway suite passed all 11 focused checks. The baseline ran again from a fresh server after the fix.
+
+- P5.2 added `tools/load.py` and comparator and exact-ack tests. `python -m pytest -q tests/test_load.py` passed two cases, including forced divergence. The one-pair smoke command `& ./tools/benchmark.ps1 -Tiers 1 -Seeds 42 -Warmup 3 -Duration 12 -Output .bench/smoke-verified` checked three complete pairs and 20 exact acknowledgements. The first smoke produced valid driver evidence but PowerShell lost the child exit code. Acquiring the process handle before waiting fixed that runner failure. Ruff passed. Next is P5.3.
+
+- P5.1 added aggregate counters, histograms and credential-free lifecycle events in `app/metrics.py` and instrumented the gateway, room and registry. `/metrics` accepts loopback clients. `python -m pytest -q tests/test_metrics.py tests/test_room.py tests/test_gateway.py tests/test_pressure.py --tb=short` passed 26 cases. The earlier TestClient teardown race recurred in the Origin case. The test now observes the server close before leaving the socket context. Ruff lint passed. Next is P5.2.
 
 ### 2026-12-30 · Phase 4 · Recovery · based on 43abe70
 

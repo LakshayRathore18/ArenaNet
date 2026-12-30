@@ -59,7 +59,7 @@ Use **two people with two independently focused browsers**, preferably laptops w
 
 Use a separate driver process on loopback. No database, reload, debugger or unrelated heavy jobs. Keep server and driver measurements distinct. A colocated test shares CPU and omits internet travel time.
 
-**Proposed target** · Maintain 10 pairs of simulated players for a five-minute measurement window, continuously creating fresh rooms after terminal states. Seek p95 active tick lateness ≤20 ms and p95 send-to-exact-ack ≤200 ms in each of three trials. Require zero divergent shared revisions and zero contradictory outcomes. Compare at least one shared running revision and the terminal board for every completed healthy pair. Flag missing evidence. Require ≥99% of scheduled legal probes sent during stable running windows to receive an exact ack within 1 s, and report unsent probes separately. Treat a missed performance target as a result to investigate. Never waive a consistency failure.
+**Target** · Maintain 10 pairs of simulated players for a five-minute measurement window, continuously creating fresh rooms after terminal states. Seek p95 active tick lateness ≤20 ms and p95 send-to-exact-ack ≤200 ms in each of three trials. Require zero divergent shared revisions and zero contradictory outcomes. Compare at least one shared running revision and the terminal board for every completed healthy pair. Flag missing evidence. Require ≥99% of scheduled legal probes sent during stable running windows to receive an exact ack within 1 s, and report unsent probes separately. Treat a missed performance target as a result to investigate. Never waive a consistency failure.
 
 **Load shape**
 
@@ -85,9 +85,17 @@ Use loopback-only GET /metrics with aggregate JSON counters and gauges. Include 
 
 Use structured lifecycle logs with timestamp, event, match UUID, phase, tick and reason where applicable. No raw messages, tokens, invite codes or high-cardinality metric labels. Keep metrics private even during LAN play. Use nonblocking or low-volume logging. [Research notes](RESEARCH.md#engineering-evidence-and-its-limits) explain timing and workload bias.
 
+### Reproduce the measurements
+
+On Windows with `.venv` installed, run `& ./tools/benchmark.ps1 -Output .bench/phase5-baseline`. The runner uses a fresh server for each tier and seed, polls the actual Python interpreter processes once a second and writes environment, driver and resource JSON. Use `python -m tools.summarize .bench/phase5-baseline` to regenerate per-trial tables. CPU is percent of one logical core from process CPU-time deltas. Working set is resident memory. `-CheckRetention` adds a post-trial wait for all sockets and rooms to retire. To rehearse a one-pair run use `-Tiers 1 -Seeds 42 -Warmup 3 -Duration 12` with a separate output folder.
+
+For the focused recovery drill, set `ARENA_RUN_LIVE=1` and run `python -m pytest -q -s tests/test_live.py -k 'resume or heartbeat'`. The tests report elapsed times on the surviving client's clock and remaining grace from the pause snapshot. The normal-close trial times resume on an already opened socket. The heartbeat trial includes opening the replacement socket.
+
+For the keyboard response proxy, start the normal server, set `ARENA_BROWSER_CHANNEL=msedge` and `ARENA_BROWSER_MEASURE=1`, then run `node --test --test-name-pattern='measure keydown' tests/browser/browser.test.js`. The probe captures keydown in the focused browser and stops after the Canvas draw with the exact seat acknowledgement. It measures browser code through the draw call. The physical display and a human's input are outside this measurement.
+
 ## Results register
 
-**No results yet.** P5 creates a dated report under `docs/benchmarks/` and links it here. Preserve sanitized machine-readable samples or their location and checksum, plus the commands that turn them into tables.
+The 2026-12-30 Windows loopback baseline covers nine five-minute windows at 1, 5 and 10 requested pairs. The report includes the machine, source manifest, raw evidence archive and reproduction commands. [Loopback baseline](benchmarks/2026-12-30-loopback.md)
 
 - Record revision and dirty state, date, CPU model and core count, RAM, OS and WSL limits, Python and package versions, browser where relevant, transport settings, workers, log level, storage state, driver host and network.
 - Include exact setup and trial commands, seeds, warmup, windows, actual concurrency over time, sample counts, percentiles, throughput, CPU and memory, recovery outcomes, correctness failures and excluded samples with reasons.

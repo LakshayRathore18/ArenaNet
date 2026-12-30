@@ -286,3 +286,45 @@ test("a replaced tab clears its seat and does not retry", { timeout: 15000 }, as
   assert.equal(await host.evaluate(() => sessionStorage.getItem("arenanet-seat")), null);
   assert.equal(await replacement.getByRole("heading", { name: "Waiting for player B" }).count(), 1);
 });
+
+test("measure keydown to exact acknowledgement draw", {
+  skip: process.env.ARENA_BROWSER_MEASURE !== "1",
+  timeout: 50000,
+}, async (t) => {
+  const host = await newPage(t);
+  const guest = await newPage(t);
+  await host.route(/\/static\/board\.js$/, (route) => route.fulfill({
+    contentType: "text/javascript",
+    body: `
+      import { drawBoard as draw } from "./board.js?measurement-source";
+      export function drawBoard(snapshot) {
+        draw(snapshot);
+        if (snapshot?.players.A?.ack === 1 && window.probe && window.probe.ackMs === undefined) {
+          window.probe.ackMs = performance.now() - window.probe.keydown;
+        }
+      }
+    `,
+  }));
+  await host.addInitScript(() => {
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowUp") window.probe = { keydown: performance.now(), focused: document.hasFocus() };
+    }, { capture: true });
+  });
+  await host.reload();
+  const samples = [];
+  for (let round = 0; round < 5; round++) {
+    const room = await createRoom(host);
+    await joinRoom(guest, room);
+    await host.getByRole("heading", { name: "Round in progress" }).waitFor();
+    await host.bringToFront();
+    await host.keyboard.press("ArrowUp");
+    await host.waitForFunction(() => window.probe?.ackMs !== undefined);
+    const probe = await host.evaluate(() => window.probe);
+    assert.equal(probe.focused, true);
+    samples.push(Number(probe.ackMs.toFixed(2)));
+    for (const page of [host, guest]) {
+      await page.getByRole("button", { name: "New game" }).click();
+    }
+  }
+  console.log(JSON.stringify({ case: "keyboard_to_canvas", focused: true, ack_ms: samples }));
+});

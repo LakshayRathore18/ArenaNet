@@ -1,10 +1,11 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from ipaddress import ip_address
 from os import getenv
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, WebSocket
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request, WebSocket
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.gateway import Gateway
@@ -52,6 +53,26 @@ def create_app() -> FastAPI:
         if not app.state.ready:
             raise HTTPException(status_code=503, detail="Server is not ready")
         return {"status": "ok"}
+
+    @app.get("/metrics", include_in_schema=False)
+    async def metrics(request: Request) -> JSONResponse:
+        try:
+            loopback = (
+                request.client is not None
+                and ip_address(request.client.host).is_loopback
+            )
+        except ValueError:
+            loopback = False
+        if not loopback:
+            raise HTTPException(status_code=404)
+        if not app.state.ready:
+            raise HTTPException(status_code=503, detail="Server is not ready")
+        gateway = app.state.gateway
+        registry = gateway.registry
+        data = registry.metrics.report(
+            gateway.open_sockets, [room.phase for room in registry.rooms.values()]
+        )
+        return JSONResponse(data, headers={"Cache-Control": "no-store"})
 
     return app
 
