@@ -1,6 +1,6 @@
 # ArenaNet
 
-**Phase 1** includes the local FastAPI health check and deterministic two-player rules. You can replay a round in Python. Networking, browser controls and performance measurements are still ahead.
+**Phase 2** adds invite rooms and synchronized Grid Duel matches over WebSockets. Scripted clients can play a complete match on a local server. Phase 3 adds browser controls.
 
 ArenaNet is a backend portfolio project for two real players. In **Grid Duel**, players steer moving markers that leave trails. A server decides each move and sends both players the same board. The most instructive moment is a tie. Two players can enter the same square in the same step, and the server has to choose a result without favoring whichever browser sent first.
 
@@ -32,12 +32,34 @@ python -m pip check
 python -m pytest -q
 python -m ruff check .
 python -m ruff format --check .
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --ws websockets --ws-max-size 512 --ws-max-queue 16
 ```
 
 In a second shell, run `curl.exe -i http://127.0.0.1:8000/healthz` on Windows or `curl -i http://127.0.0.1:8000/healthz` on Linux. Expect HTTP 200 and `{"status":"ok"}`. You can also [open the health check](http://127.0.0.1:8000/healthz) in a browser. The root path returns 404 until the lobby exists. Press Ctrl+C in the server shell to stop.
 
-If port 8000 is busy, choose another free port for both the launch command and the probe. If imports fail, check that `python -m pip --version` points inside your environment, rerun the pinned install and try `python -c "import uvicorn, websockets"`. The direct dependencies live in `pyproject.toml`. When changing them, refresh the pins in `requirements.txt`, preserve the platform markers and verify a fresh install.
+The WebSocket endpoint at `/ws` accepts Origin `http://127.0.0.1:8000` by default. If you change ports, use the same port for the probe and add the exact page origin to `ARENA_ALLOWED_ORIGINS` before starting the server. The variable accepts a comma-separated list. The launch command selects the Uvicorn backend that enforces both the 512-byte message limit and the 16-message receive queue. [Uvicorn settings](https://uvicorn.dev/settings/#implementation)
+
+If imports fail, check that `python -m pip --version` points inside your environment, rerun the pinned install and try `python -c "import uvicorn, websockets"`. The direct dependencies live in `pyproject.toml`. When changing them, refresh the pins in `requirements.txt`, preserve the platform markers and verify a fresh install.
+
+## Try a networked match
+
+The integration tests start their own one-worker Uvicorn process on a free loopback port. They start two matches, steer both seats, compare the shared snapshots and wait for the 30-second retention period. They also verify transport rejection and server shutdown. Run them from the project root with the virtual environment active.
+
+**PowerShell**
+
+```powershell
+$env:ARENA_RUN_LIVE = '1'
+python -m pytest -q tests/test_live.py
+Remove-Item Env:ARENA_RUN_LIVE
+```
+
+**WSL or Linux**
+
+```bash
+ARENA_RUN_LIVE=1 python -m pytest -q tests/test_live.py
+```
+
+The default test command skips these loopback tests. For custom clients, use the [v1 wire examples](ARCHITECTURE.md#example-messages-for-tests).
 
 ## Replay a round without a server
 

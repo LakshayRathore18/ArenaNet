@@ -1,6 +1,6 @@
 # Verification and benchmarking plan
 
-For the local health checks see [setup](../README.md#run-locally) and [execution evidence](HANDOFF.md#implementation-evidence). No benchmark has run. The numbers below define workloads, rule fixtures and proposed targets. A number may move to the results section only with a reproducible run. [Roadmap](ROADMAP.md) · [Protocol and rules](../ARCHITECTURE.md)
+For local setup and verification see the [README](../README.md#run-locally) and [execution evidence](HANDOFF.md#implementation-evidence). The numbers below define workloads, rule fixtures and proposed benchmark targets. A number may move to the results section only with a reproducible benchmark. [Roadmap](ROADMAP.md) · [Protocol and rules](../ARCHITECTURE.md)
 
 ## Deterministic fixtures
 
@@ -35,6 +35,10 @@ Test the room with an injected monotonic clock, then separately through a real s
 | P4 | Explicit close, silent network loss, shutdown, kill and restart | Record detection, grace and resume separately. Restart forgets active games. Clients stop retrying stale seats and can start again. Wait through retention and verify registry, socket and task counts return to idle. |
 | P5 | Feed comparator altered occupancy, duplicate revision, no shared revision, lost acknowledgements and identical samples | Flag divergence, ordering failure and insufficient evidence separately. No missing sample becomes a zero-duration success. |
 | P6 if enabled | Duplicate result, conflicting result, DB unavailable, retry exhaustion, queue full, restart | One correct row per committed ID, conflicting fixture flagged, loss counted, live play independent. Run the entire default suite without DB. |
+
+### Run the Phase 2 tests
+
+`python -m pytest -q` runs the protocol, room, registry and gateway tests alongside the game and health checks. These use an injected clock or in-process WebSockets. To exercise TCP connections and transport settings, enable `ARENA_RUN_LIVE=1` as shown in the [local instructions](../README.md#try-a-networked-match). The separate Uvicorn processes exercise a pair of concurrent matches through normal create, join and turn messages, then wait for retention to expire. The transport case checks pre-upgrade refusal, fragmented oversize data and graceful shutdown.
 
 ## Human gate
 

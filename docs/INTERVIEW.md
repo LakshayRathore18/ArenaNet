@@ -1,6 +1,6 @@
 # Interview rehearsal
 
-These are design notes. Switch to past tense only for work backed by a test, human run or measurement.
+The engineering journal records verified work. The planned demo includes future browser play, reconnection and measurements.
 
 ## Opening
 
@@ -24,7 +24,7 @@ Rehearse in advance on the same private network. Keep a labeled recording of a r
 - **What if both players turn at once?** The room consumes the latest eligible direction for each seat at a deadline. Two turns processed across the boundary can apply on different ticks. The server cannot know that two physical keypresses were simultaneous.
 - **Why can steering feel delayed on localhost?** An input just after a tick can wait nearly 100 ms before the next step, plus scheduling, transport and rendering. A socket ping omits most of that path. Compare exact acknowledgements and browser draw samples.
 - **How can an old socket disconnect a new one?** Suppose connection 4 resumes as 5. The cleanup for 4 runs late. If it clears the seat by ID alone, 5 loses control. Check the generation on both input and cleanup. Demonstrate the regression test.
-- **How does the game fail?** A detected loss pauses a live room within its budget. Expiry awards a forfeit or abandonment. Restart discards memory. An optional committed result can survive while the board cannot.
+- **How does the game fail?** In Phase 2 a disconnect during play or countdown causes a forfeit. P4 will pause for a bounded grace period. Restart discards live state. A durable summary is an optional future feature.
 - **Why FastAPI over C++?** Trace a single Python turn and explain the integration cost saved. Show the measured share of time in simulation before proposing a different runtime. See [runtime decision](adr/002-runtime.md).
 - **What breaks with more workers?** A join or resume can reach the wrong registry. Route a whole room to one owner and define what happens when that owner disappears. See [scaling decision](adr/007-scale.md).
 - **How many players does it support?** Give only measured tiers, achieved active pairs, duration, hardware, p95, failure counts and limitations. A local pair driver cannot establish internet capacity or active users.
@@ -32,6 +32,12 @@ Rehearse in advance on the same private network. Keep a labeled recording of a r
 ## Engineering journal
 
 For each important issue, add a short entry with date and task, observed symptom, smallest reproduction, explanation, alternatives, selected fix, regression test or run link, before/after evidence and remaining limitation. Distinguish a design exercise from a bug actually seen. If no optimization was justified, explain why the baseline was sufficient.
+
+### 2026-12-30 · P2 · Who can change the board?
+
+Each WebSocket delivers its messages in order. Two sockets still race to affect the room. The owner checks the monotonic deadline before applying each queued command, so an exact-boundary turn goes to the next tick. One owner serializes admission, movement and disconnect decisions. Per-room locks would still require the same deadline and ordering rules. [Room tests](../tests/test_room.py) · [Ownership decision](adr/004-ownership.md)
+
+Each socket writer has one replaceable pending snapshot. The room stays free to advance even when a write is in progress. Each snapshot contains the full board, so a client can skip intermediate revisions. The trade-off is that the client may miss an exact acknowledgement and transport buffers still consume memory. The live tests compare matching revisions and final outcomes across two matches, with opposite winners as an isolation check. They establish correctness on loopback. Phase 5 measures performance. [Live tests](../tests/test_live.py)
 
 ### 2026-12-30 · P1 · Who gets the empty square?
 

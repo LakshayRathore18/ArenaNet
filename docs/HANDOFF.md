@@ -1,13 +1,11 @@
 # Session handoff
 
-**Current checkpoint · Deterministic Grid Duel rules and local health check**
+**Current checkpoint · Networked rooms and live loopback verification**
 
-- On 2026-12-30 the owner authorized Phase 0 and requested documentation for every change. [ADR 002](adr/002-runtime.md) covers the adopted runtime. Elective storage remains undecided. The [tracker](../TODO.md) owns task state.
-- The original workspace was empty and had no Git metadata. The planning pass added Markdown only.
-- The source review covers all five suggested repositories at linked commits. It used static inspection. No third-party project was executed. Phase 1 now exercises the planned 200-step route in Python.
-- The Windows `.venv` is ready. The server is stopped. Use the [startup instructions](../README.md#run-locally). The venv depends on the existing Python 3.12 installation. If that interpreter moves, recreate the venv with another Python 3.12 installation.
-- On 2026-12-30 the owner authorized Phase 1. [ADR 001](adr/001-game.md) covers the game rules. No WebSocket or UI work is in scope.
-- When authorized, start **P2.1** in the [roadmap](ROADMAP.md). Read the [wire contract](../ARCHITECTURE.md#wire-contract) and ADR 003 before adding protocol models. Use the frozen game state for snapshots. The room must supply membership, connection status and sequence acknowledgements separately.
+- The owner authorized Phase 2 on 2026-12-30. [ADRs 003–005](adr/README.md) cover the wire protocol, room ownership and invite admissions. Reconnect and elective storage remain future work.
+- Two concurrent Grid Duel matches produced consistent snapshots and distinct results on a real one-worker Uvicorn server. See [verification](#implementation-evidence) for commands and results. Human play and benchmarks are future milestones.
+- The Windows `.venv` is ready. The live test servers have stopped. Use the [startup instructions](../README.md#run-locally). Recreate the venv with Python 3.12 if the original interpreter moves.
+- When authorized, start **P3.1** in the [roadmap](ROADMAP.md). Read the [wire contract](../ARCHITECTURE.md#wire-contract), then build the lobby using create and join over `/ws`. Serve the page and socket from the same origin. P3.4 requires two humans.
 
 ## Minimum context for the next session
 
@@ -27,6 +25,20 @@ Replace the current checkpoint with the latest verified state. Append compact ev
 | Next action | One eligible task ID, prerequisite and first file to read |
 
 ## Implementation evidence
+
+### 2026-12-30 · Phase 2 · Networked rooms · Windows Python 3.12.13 · based on 6e96b18
+
+- P2.5 added [live tests](../tests/test_live.py). With `$env:ARENA_RUN_LIVE='1'`, `python -m pytest -q tests/test_live.py --tb=short` passed both tests on Windows using temporary one-worker Uvicorn processes on loopback. Both matches consumed both submitted turns, agreed on overlapping revisions and ended with opposite winners. Rejoining during retention returned `full`. After expiry the sockets closed and both invites returned `unavailable`. A missing Origin yielded HTTP 403 and a fragmented oversized message closed with 1009. Shutdown with a waiting room closed the socket with 1012 and cleared the room registry, tasks and connection count.
+- The sandbox blocked loopback in the first run, so the live suite ran with loopback access. The first run with access revealed a race in the test harness. The harness now reports its port after Uvicorn starts listening. The default test suite uses no network and skips the two opt-in cases.
+- Updated README, overview, architecture, verification, interview notes, tracker and ADRs 003–005 to document the delivery. Declared Pydantic as a direct dependency in `pyproject.toml` using the existing pin. `python -m pip check` reported no broken requirements. `python -m pytest -q` passed 76 cases with 2 opt-in skips. Ruff lint and format checks passed. Verified 109 local Markdown links and anchors. Test evidence is limited to native Windows loopback and automated clients.
+
+- P2.4 added `app/gateway.py`, mounted `/ws` through the FastAPI lifespan and documented the launch settings in README. [Gateway tests](../tests/test_gateway.py) passed all seven cases for Origin, private welcome, rejection, handshake capacity, timeout and rate limits. Ruff lint and formatting passed. The pinned legacy Uvicorn WebSocket backend exposes both transport bounds specified in the plan. Uvicorn marks this backend deprecated. Recheck buffer controls when upgrading. [Uvicorn settings](https://uvicorn.dev/settings/#implementation)
+
+- P2.3 added `app/registry.py` and [registry tests](../tests/test_registry.py). Invitations and seat credentials use separate random values, and room retirement removes only its own entry. Four focused tests passed, including a two-join race, cancelled admission, code collision, capacity and expiry. Ruff lint and formatting passed.
+
+- P2.2 added `app/room.py` and [room tests](../tests/test_room.py). The owner enforces monotonic deadlines, supersedes pending turns by sequence, publishes immutable snapshots and handles forfeits and retention. Six focused tests passed, including expiration at a boundary, one step after a clock stall and reliable disconnect with a full queue. Ruff lint and formatting passed.
+
+- P2.1 added strict v1 client frames and compact public and private serializers in `app/protocol.py`, with [protocol tests](../tests/test_protocol.py). The focused suite passed 29 cases. Ruff lint passed and the two files were formatted. The initial Phase 1 suite also passed all 30 cases before the change.
 
 ### 2026-12-30 · Phase 1 · Windows Python 3.12.13, based on 8fd2d03
 

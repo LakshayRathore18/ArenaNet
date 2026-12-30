@@ -1,6 +1,8 @@
 # 005 · Invite codes and temporary guest seats
 
-**Proposed** · [Session rules](../../ARCHITECTURE.md#session-lifecycle) · [Examples of reconnect behavior](../RESEARCH.md#source-audit)
+**Invite and guest seats adopted in Phase 2 · 2026-12-30** · [Session rules](../../ARCHITECTURE.md#session-lifecycle) · [Examples of reconnect behavior](../RESEARCH.md#source-audit)
+
+Phase 2 issues a private token per seat, expires empty lobbies and forfeits on disconnect during countdown or play. The resume, grace and replacement behavior below is planned for Phase 4.
 
 **Problem.** Two people must find each other immediately. A player who refreshes should be able to reclaim their seat without allowing the other player to do so with the public code.
 

@@ -1,0 +1,215 @@
+"""Opt-in loopback tests against a separate, single-worker Uvicorn process."""
+
+import asyncio
+import json
+import os
+import re
+import sys
+from contextlib import AsyncExitStack
+
+import pytest
+import pytest_asyncio
+from websockets.asyncio.client import connect
+from websockets.exceptions import ConnectionClosed, InvalidStatus
+
+pytestmark = [
+    pytest.mark.asyncio,
+    pytest.mark.skipif(
+        os.getenv("ARENA_RUN_LIVE") != "1", reason="requires loopback sockets"
+    ),
+]
+
+# Let the child bind port zero and pass its own listener to Uvicorn. A newline on
+# stdin requests normal shutdown on both Windows and Linux.
+SERVER = """
+import os
+import socket
+import sys
+from threading import Thread
+
+import uvicorn
+
+with socket.socket() as listener:
+    listener.bind(("127.0.0.1", 0))
+    port = listener.getsockname()[1]
+    os.environ["ARENA_ALLOWED_ORIGINS"] = f"http://127.0.0.1:{port}"
+    from app.main import app
+
+    class TestServer(uvicorn.Server):
+        async def startup(self, sockets=None):
+            await super().startup(sockets)
+            if self.started:
+                print(f"PORT {port}", flush=True)
+
+    server = TestServer(uvicorn.Config(
+        app, workers=1, ws="websockets", ws_max_size=512, ws_max_queue=16,
+        access_log=False, timeout_graceful_shutdown=2,
+    ))
+
+    def stop():
+        sys.stdin.readline()
+        server.should_exit = True
+
+    Thread(target=stop, daemon=True).start()
+    server.run(sockets=[listener])
+    gateway = app.state.gateway
+    assert not gateway.registry.rooms
+    assert not gateway.registry._tasks
+    assert gateway.open_sockets == 0 and not app.state.ready
+"""
+
+
+@pytest_asyncio.fixture
+async def live_server(tmp_path):
+    log = tmp_path / "uvicorn.log"
+    with log.open("wb") as stream:
+        process = await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-u",
+            "-c",
+            SERVER,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=stream,
+        )
+
+    async def stop():
+        if process.returncode is None:
+            process.stdin.write(b"\n")
+            await process.stdin.drain()
+        await asyncio.wait_for(process.wait(), 8)
+        output = log.read_text(encoding="utf-8", errors="replace")
+        assert process.returncode == 0, output
+        assert "Application shutdown complete" in output, output
+        assert "ERROR" not in output, output
+
+    try:
+        port_line = await asyncio.wait_for(process.stdout.readline(), 8)
+        port_match = re.fullmatch(rb"PORT (\d+)\r?\n", port_line)
+        assert port_match, log.read_text(encoding="utf-8", errors="replace")
+        address = "127.0.0.1:" + port_match.group(1).decode()
+        url = f"ws://{address}/ws"
+        origin = f"http://{address}"
+        yield url, origin, stop
+    finally:
+        try:
+            await stop()
+        finally:
+            if process.returncode is None:
+                process.kill()
+                await process.wait()
+
+
+async def send(ws, kind, **fields):
+    await ws.send(json.dumps({"v": 1, "type": kind, **fields}))
+
+
+async def receive(ws):
+    return json.loads(await asyncio.wait_for(ws.recv(), 8))
+
+
+async def reject_join(url, origin, code, reason):
+    async with connect(url, origin=origin, proxy=None) as ws:
+        await send(ws, "join", code=code)
+        assert await receive(ws) == {"v": 1, "type": "error", "reason": reason}
+        with pytest.raises(ConnectionClosed) as exc:
+            await asyncio.wait_for(ws.recv(), 3)
+        assert exc.value.rcvd.code == 1008
+
+
+async def collect(ws, until):
+    states = {}
+    while True:
+        state = await receive(ws)
+        assert state["type"] == "snapshot"
+        assert state["rev"] > max(states, default=0)
+        assert "token" not in state and "code" not in state
+        states[state["rev"]] = state
+        if state["phase"] == until:
+            return states
+
+
+async def play_pair(a, b, sync, a_dir, b_dir, winner):
+    await send(a, "create")
+    created = await receive(a)
+    assert created["type"] == "welcome" and created["seat"] == "A"
+    assert (await receive(a))["phase"] == "WAITING"
+
+    await send(b, "join", code=created["code"])
+    joined = await receive(b)
+    assert joined["type"] == "welcome" and joined["seat"] == "B"
+    assert created["match_id"] == joined["match_id"]
+    assert created["token"] != joined["token"]
+
+    early_a, early_b = await asyncio.gather(
+        collect(a, "RUNNING"), collect(b, "RUNNING")
+    )
+    await sync.wait()
+    await asyncio.gather(
+        send(a, "turn", seq=1, dir=a_dir), send(b, "turn", seq=1, dir=b_dir)
+    )
+    late_a, late_b = await asyncio.gather(
+        collect(a, "FINISHED"), collect(b, "FINISHED")
+    )
+
+    views_a, views_b = early_a | late_a, early_b | late_b
+    shared = views_a.keys() & views_b.keys()
+    assert any(views_a[rev]["phase"] == "RUNNING" for rev in shared)
+    assert all(views_a[rev] == views_b[rev] for rev in shared)
+    assert all(
+        state["match_id"] == created["match_id"]
+        for state in (*views_a.values(), *views_b.values())
+    )
+    final = views_a[max(views_a)]
+    assert final == views_b[max(views_b)]
+    assert final["outcome"] == {"winner": winner, "reason": "collision"}
+    for seat, direction in (("A", a_dir), ("B", b_dir)):
+        assert final["players"][seat]["dir"] == direction
+        assert final["players"][seat]["ack"] == 1
+    return created["code"], created["match_id"]
+
+
+async def test_two_live_matches_agree_and_expire(live_server):
+    url, origin, _ = live_server
+    async with AsyncExitStack() as stack:
+        clients = [
+            await stack.enter_async_context(connect(url, origin=origin, proxy=None))
+            for _ in range(4)
+        ]
+        sync = asyncio.Barrier(2)
+        async with asyncio.timeout(12):
+            one, two = await asyncio.gather(
+                play_pair(*clients[:2], sync, "N", "W", "B"),
+                play_pair(*clients[2:], sync, "E", "S", "A"),
+            )
+        assert one[0] != two[0] and one[1] != two[1]
+        await reject_join(url, origin, one[0], "full")
+        await asyncio.wait_for(
+            asyncio.gather(*(ws.wait_closed() for ws in clients)), 34
+        )
+        await asyncio.gather(
+            *(reject_join(url, origin, code, "unavailable") for code, _ in (one, two))
+        )
+
+
+async def test_live_transport_rejection_and_active_shutdown(live_server):
+    url, origin, stop = live_server
+    with pytest.raises(InvalidStatus) as exc:
+        async with connect(url, proxy=None):
+            pytest.fail("negotiated a WebSocket without Origin")
+    assert exc.value.response.status_code == 403
+
+    async with connect(url, origin=origin, proxy=None, compression=None) as ws:
+        await ws.send(["a" * 256, "é" * 129])
+        with pytest.raises(ConnectionClosed) as exc:
+            await asyncio.wait_for(ws.recv(), 3)
+        assert exc.value.rcvd.code == 1009
+
+    async with connect(url, origin=origin, proxy=None) as waiting:
+        await send(waiting, "create")
+        assert (await receive(waiting))["type"] == "welcome"
+        assert (await receive(waiting))["phase"] == "WAITING"
+        await stop()
+        with pytest.raises(ConnectionClosed) as exc:
+            await asyncio.wait_for(waiting.recv(), 3)
+        assert exc.value.rcvd.code == 1012

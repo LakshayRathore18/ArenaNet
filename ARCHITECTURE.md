@@ -1,10 +1,10 @@
-# ArenaNet | Proposed architecture
+# ArenaNet | Architecture
 
-Phase 0 provides the single-worker runtime and `GET /healthz`. Phase 1 implements the deterministic rules. The remaining design is proposed. Numbers below are initial configuration choices. See [research](docs/RESEARCH.md), [decisions](docs/adr/README.md) and [tests](docs/TESTING.md). P4 adds recovery, P5 adds metrics, P6 is elective.
+Phase 2 implements invite rooms, server-authoritative matches and the WebSocket protocol. The browser demo is Phase 3. P4 adds recovery, P5 adds metrics and P6 is elective. The numbers below are initial settings. See [research](docs/RESEARCH.md), [decisions](docs/adr/README.md) and [tests](docs/TESTING.md).
 
 ## Deployment and ownership
 
-At Phase 0, Uvicorn starts one FastAPI application. Its lifespan sets readiness on startup and clears it during shutdown. `GET /healthz` returns HTTP 200 and `{"status":"ok"}` while ready. If called outside the active lifespan it returns 503. The diagram shows the planned multiplayer system.
+Uvicorn starts one FastAPI application. Its lifespan creates a registry and gateway on startup and shuts down the registry on exit. `GET /healthz` returns HTTP 200 and `{"status":"ok"}` while ready, or 503 outside the active lifespan. The diagram includes the planned browser and storage paths.
 
 ~~~mermaid
 flowchart LR
@@ -24,10 +24,10 @@ flowchart LR
 
 | Location | Responsibility and boundary |
 | --- | --- |
-| app/main.py | App factory and lifespan, routes, static files, startup and cleanup. GET / serves web/index.html, /static serves assets, GET /healthz checks process readiness. |
-| app/protocol.py, app/gateway.py | Strict v1 models, handshake, admission, one reader and writer per established WebSocket. No rule decisions. |
-| app/registry.py | In-memory mapping from invite code to room task. Generate unused codes and register before yielding. Remove only if mapping still references the same room. |
-| app/room.py | Sole writer of membership, connection generations, deadlines, sequence history, phase, board and outcome for one match. |
+| app/main.py | App factory, lifespan, WebSocket route and readiness endpoint. P3 adds the page and static files. |
+| app/protocol.py, app/gateway.py | Strict v1 models, handshake, admission, and one reader and writer per established WebSocket. |
+| app/registry.py | Maps invite codes to rooms, registers an unused code before yielding and removes an entry only if it still references that room. |
+| app/room.py | Owns membership, deadlines, sequence history, phase, board and outcome for one match. P4 adds connection generations for replacement. |
 | app/game.py | Pure transition from board and two directions to next board and outcome. No I/O, timers or framework imports. |
 | web/ | Plain HTML, JS and Canvas. Render snapshots and capture directions. No local scoring or prediction. |
 | app/metrics.py, tools/load.py | Local aggregate diagnostics and independent simulated browser clients. |
@@ -39,7 +39,7 @@ Use Python 3.12 in WSL2, one event loop and one worker without auto-reload durin
 
 In [app/game.py](app/game.py), `new_game()` creates a full two-seat board. `step(state, turns)` takes a mapping such as `{"A": "N"}` and returns a frozen game state with players `a` and `b`, occupied coordinate pairs, tick and outcome. The previous state stays intact. A missing or reversing turn continues straight. An unknown seat or direction on an active board raises `ValueError`. On a crash the direction records the attempted move. A terminal board is returned unchanged.
 
-In Phase 2 the room will select inputs and track acknowledgements. Use `is_reverse` against the starting heading before replacing a pending turn. Keep session outcomes such as forfeits in the room. Convert coordinates to sorted cell indices only when creating snapshots.
+The room selects inputs and tracks acknowledgements. It checks `is_reverse` against the starting heading before replacing a pending turn and handles session outcomes such as forfeits. The snapshot serializer converts coordinates to sorted cell indices.
 
 Use integer coordinates with origin at upper left, x right, y down. Board width 31, height 21. A starts at (3,6) facing E and B at (27,14) facing W. Both initial cells are occupied. Occupied cells stay blocked, including heads. Before the first move tick is 0.
 
@@ -57,18 +57,15 @@ stateDiagram-v2
   WAITING --> [*]: expiry or creator leaves
   COUNTDOWN --> RUNNING: 3 seconds
   RUNNING --> FINISHED: collision or limit
-  COUNTDOWN --> PAUSED: disconnect
-  RUNNING --> PAUSED: disconnect
-  PAUSED --> COUNTDOWN: both back before start
-  PAUSED --> RUNNING: both back after start
-  PAUSED --> FINISHED: grace or budget exhausted
+  COUNTDOWN --> FINISHED: disconnect
+  RUNNING --> FINISHED: disconnect
   FINISHED --> [*]: retention ends
 ~~~
 
 - One invite, one match UUID, two fixed seats, no spectators. Waiting expires 120 s from creation. Before P4, disconnect in countdown or play immediately forfeits. At every stage, delete the waiting room on creator disconnect. Publish RUNNING at tick 0 after countdown. Schedule the first move 100 ms later.
 - In P4, detect disconnect on close, failed send or transport heartbeat timeout. Configure WebSocket ping interval and timeout at 5 s each. Grace begins at detection. Stop movement, clear both pending turns and record the interrupted phase. Each absent seat has 10 s from its own detection. A second disconnect never extends the first deadline. Cap cumulative wall time spent paused at 30 s per room.
 - When both return, restore remaining countdown time or schedule the next running tick 100 ms ahead. Time spent paused adds no moves. At earliest applicable expiry, the only present player wins by forfeit. With neither present record abandoned. Process expiry before commands at an exact deadline.
-- Finish once, publish final state and retain it for 30 s for token holders. Reject further turns and joins. Release sockets, tasks, tokens and mapping on expiry. New game creates a fresh room. Graceful shutdown stops admissions, closes sockets and cancels and awaits room tasks. A crash loses live state and tokens. On unknown room clear stale credentials and offer a new game.
+- Finish once, publish final state and retain the room for 30 s. Remaining sockets keep access to the final state. P4 adds resume during retention. Ignore further turns and reject joins. Release sockets, tasks, tokens and mapping on expiry. New game creates a fresh room. During graceful shutdown Uvicorn closes sockets and the lifespan cancels and awaits room tasks. A crash loses live state and tokens. On unknown room clear stale credentials and offer a new game.
 
 ## Wire contract
 
@@ -136,13 +133,13 @@ sequenceDiagram
   R-->>B: same revision
 ~~~
 
-Use a bounded asyncio.Queue of 32 commands per room. Readers enqueue join, resume, disconnect or turn with connection identity and generation. The room loop waits for a command with timeout to the next monotonic deadline. Check deadlines before each command, including under continuous traffic. Turns processed after the boundary apply to the next step. Keep just the latest eligible turn per seat after processing commands. Never await a network or database operation inside the owner. On queue overflow reject admission or close the offending input stream. Deliver disconnect reliably by awaiting queue space outside the owner, racing room termination. Skip cancelled admission requests and release seats if a welcome fails.
+Use a bounded asyncio.Queue of 32 commands per room. The gateway submits join, turn and disconnect with the socket's outbox as its connection identity. P4 adds resume and generation checks. The room loop waits for a command with a timeout to the next monotonic deadline. It checks deadlines before each command, including under continuous traffic. Turns processed after the boundary apply to the next step. Each seat keeps its latest eligible turn. The owner does all of this without awaiting network or database operations. On queue overflow the gateway rejects admission or closes the offending input stream. Disconnect waits for queue space or room termination outside the owner. Cancelled admissions are skipped, and failed welcomes follow the normal disconnect rules.
 
 Schedule steps from absolute deadlines spaced 100 ms apart. Advance one step when due. If the next deadline is already past, count an overrun and rebase to now + 100 ms. Avoid bursts of catch-up moves. Record lateness before rebasing.
 
-Publish a full snapshot on every transition and active tick. Serialize once. Give each connection a private welcome followed by a single replaceable pending snapshot and a dedicated sender. A terminal snapshot replaces older pending state and stays available until retention ends. Close a sender blocked for 2 s. One slow client can pause its own match through disconnect, never another room. Transport buffers still consume memory.
+Publish a full snapshot on every transition and active tick. Serialize once. Give each connection a private welcome followed by a single replaceable pending snapshot and a dedicated sender. A terminal snapshot replaces older pending state and stays available until retention ends. Close a sender blocked for 2 s. A slow sender's disconnect can forfeit its own match in P2 or pause it in P4. Other rooms keep their own deadlines. Transport buffers still consume memory.
 
-Start with 100 rooms, 256 total sockets including handshakes, 5 s handshake timeout, 512-byte inbound limit at transport and model boundary, and 30 incoming turns per second per connection in a fixed monotonic window. Reject missing or unlisted Origin. Close malformed data with 1008, oversized messages with 1009, overload with 1013. These are local resource limits, no public abuse protection or capacity claims.
+Start with 100 rooms, 256 accepted sockets including those waiting for a first message, a 5 s admission timeout, a 512-byte inbound limit at transport and model boundaries, and 30 incoming turns per second per connection in a fixed monotonic window. Require exactly one listed Origin. Reject invalid origins or excess connections before upgrade with HTTP 403. On an accepted socket use 1008 for malformed input, 1009 for oversized messages and 1013 for overload. The transport can close an oversized message before any JSON error is sent. The supported [launch command](README.md#run-locally) selects Uvicorn's legacy WebSocket backend for its configurable receive queue. The limits bound local resources. Measured capacity is planned for P5.
 
 ## Elective storage and growth
 

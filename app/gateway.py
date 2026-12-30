@@ -1,0 +1,154 @@
+"""Translate WebSocket traffic into room commands."""
+
+import asyncio
+from time import monotonic
+
+from fastapi import WebSocket, WebSocketDisconnect
+from starlette.websockets import WebSocketState
+
+from app.protocol import Create, ErrorReason, FrameError, Join, Turn, error, parse_frame
+from app.registry import Registry
+from app.room import Outbox, Room
+
+CONNECTION_CAPACITY = 256
+HANDSHAKE_SECONDS = 5.0
+SEND_SECONDS = 2.0
+TURNS_PER_SECOND = 30
+
+
+class Rejected(Exception):
+    def __init__(self, reason: ErrorReason, close_code: int = 1008) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.close_code = close_code
+
+
+async def _receive(socket: WebSocket) -> Create | Join | Turn:
+    message = await socket.receive()
+    if message["type"] == "websocket.disconnect":
+        raise WebSocketDisconnect(message["code"])
+    try:
+        return parse_frame(message.get("text"))
+    except FrameError as exc:
+        raise Rejected("invalid", exc.close_code) from None
+
+
+async def _send(socket: WebSocket, frame: str) -> None:
+    async with asyncio.timeout(SEND_SECONDS):
+        await socket.send_text(frame)
+
+
+async def _write(socket: WebSocket, peer: Outbox, welcome: str) -> None:
+    await _send(socket, welcome)
+    while (frame := await peer.receive()) is not None:
+        await _send(socket, frame)
+
+
+async def _read(socket: WebSocket, room: Room, peer: Outbox) -> None:
+    window_end = monotonic() + 1.0
+    turns = 0
+    while True:
+        frame = await _receive(socket)
+        if not isinstance(frame, Turn):
+            raise Rejected("invalid")
+        now = monotonic()
+        if now >= window_end:
+            window_end = now + 1.0
+            turns = 0
+        turns += 1
+        if turns > TURNS_PER_SECOND:
+            raise Rejected("rate_limited", 1013)
+        if not room.turn(peer, frame):
+            if room.closed.is_set():
+                return
+            raise Rejected("busy", 1013)
+
+
+async def _exchange(socket: WebSocket, room: Room, peer: Outbox, welcome: str) -> None:
+    writer = asyncio.create_task(_write(socket, peer, welcome), name="ws-writer")
+    reader = asyncio.create_task(_read(socket, room, peer), name="ws-reader")
+    tasks = (writer, reader)
+    try:
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in tasks:
+            if task in done:
+                task.result()
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+class Gateway:
+    def __init__(self, registry: Registry, allowed_origins: frozenset[str]) -> None:
+        self.registry = registry
+        self.allowed_origins = allowed_origins
+        self.open_sockets = 0
+
+    async def handle(self, socket: WebSocket) -> None:
+        origins = socket.headers.getlist("origin")
+        if len(origins) != 1 or origins[0] not in self.allowed_origins:
+            await socket.close(code=1008)
+            return
+        if not self.registry.accepting or self.open_sockets >= CONNECTION_CAPACITY:
+            await socket.close(code=1013)
+            return
+
+        self.open_sockets += 1
+        close_code = 1000
+        try:
+            await socket.accept()
+            await self._play(socket)
+        except Rejected as exc:
+            close_code = exc.close_code
+            try:
+                await _send(socket, error(exc.reason))
+            except (TimeoutError, WebSocketDisconnect, OSError):
+                pass
+        except TimeoutError:
+            close_code = 1013  # A sender stopped making progress.
+        except (WebSocketDisconnect, OSError):
+            pass
+        finally:
+            try:
+                if (
+                    socket.client_state
+                    == socket.application_state
+                    == WebSocketState.CONNECTED
+                ):
+                    async with asyncio.timeout(SEND_SECONDS):
+                        await socket.close(code=close_code)
+            except (TimeoutError, WebSocketDisconnect, OSError):
+                pass
+            finally:
+                self.open_sockets -= 1
+
+    async def _play(self, socket: WebSocket) -> None:
+        peer = Outbox()
+        room = None
+        try:
+            try:
+                async with asyncio.timeout(HANDSHAKE_SECONDS):
+                    frame = await _receive(socket)
+                    if isinstance(frame, Create):
+                        created = self.registry.create(peer)
+                        if not isinstance(created, Room):
+                            raise Rejected(created, 1013)
+                        room = created
+                        accepted = room.created
+                    elif isinstance(frame, Join):
+                        room = self.registry.find(frame.code)
+                        if room is None:
+                            raise Rejected("unavailable")
+                        result = await room.join(peer)
+                        if isinstance(result, str):
+                            raise Rejected(result, 1013 if result == "busy" else 1008)
+                        accepted = result
+                    else:
+                        raise Rejected("invalid")
+            except TimeoutError:
+                raise Rejected("invalid") from None
+            await _exchange(socket, room, peer, accepted.welcome)
+        finally:
+            if room is not None:
+                await room.disconnect(peer)

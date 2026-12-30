@@ -1,6 +1,6 @@
 # ArenaNet | Project overview
 
-The local server has a health check, and the game rules can [replay a round in Python](README.md#replay-a-round-without-a-server). The browser demo, networking and measurements below describe future work. See [TODO](TODO.md) for implementation status.
+The local server has a health check, and two WebSocket clients can create, join and play a full match. A match also runs directly in Python for rules testing. The browser demo, reconnect and performance measurements are later phases. [Test instructions](README.md#try-a-networked-match) · [Task tracker](TODO.md)
 
 ## What you will show
 
