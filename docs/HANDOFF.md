@@ -1,6 +1,6 @@
 # Session handoff
 
-**Current checkpoint · P3.10 opening serve and room dialogs passed local checks. A manual Render deploy and two-person verification are pending.**
+**Current checkpoint · P3.11 synchronized startup passed local checks with either seat delayed. A manual Render deploy and two-person verification are pending.**
 
 - The owner authorized Phase 5 on 2026-12-30. The original Grid Duel Windows loopback baseline met the targets at ten simulated pairs in three trials. [Tracker](../TODO.md) · [Baseline](benchmarks/2026-12-30-loopback.md)
 - The Windows `.venv` is ready. The test servers have stopped. Use the [startup instructions](../README.md#run-locally). Playwright is separate under `tests/browser/`.
@@ -25,6 +25,14 @@ Replace the current checkpoint with the latest verified state. Append compact ev
 | Next action | One eligible task ID, prerequisite and first file to read |
 
 ## Implementation evidence
+
+### 2026-12-30 · P3.11 · Two-screen startup based on 6007fb3
+
+- The owner reported mismatched countdowns and one frozen screen at the start of each game. This follow-up covers join and rematch startup. Updated `app/room.py`, `app/protocol.py`, `app/gateway.py`, `app/metrics.py`, `web/app.js`, `web/rink.js`, `web/notice.js`, the hockey, protocol and browser tests, ADR 009, architecture, README, tracker, roadmap, testing and interview notes.
+- Both browsers confirm rendering before the room schedules the countdown. The room estimates each delivery delay, refreshes the time remaining and waits for both live streams before releasing the opening puck. Missing replies allow a bounded wait and a rematch without awarding a goal. Keep both game tabs visible.
+- On Windows with Python 3.12 in the virtual environment, `python -m pytest -q tests/test_hockey.py tests/test_protocol.py --tb=short` passed 67. `python -m pytest -q --tb=short` passed 135 with four opt-in skips. With `ARENA_RUN_LIVE=1` all 139 passed. `python -m ruff check .` and `python -m ruff format --check .` passed.
+- Ran `node --test tests/browser/browser.test.js` with Edge and measurement enabled against a temporary loopback server with simulated Render settings. All 13 passed. With a 700 ms initial snapshot delay, 140 ms each way thereafter and live updates blocked, the previous guest test saw 722/726/716 ms between corresponding digits and the puck at (253.2, 504) on tick 48. Final DOM differences for 3/2/1 were 0/17/16 ms with the guest delayed and 17/17/0 ms with the host delayed. Both runs showed (240, 360) on tick 48, working laptop steering and launch after recovery. The second run stalled after tick 6. Used a frame-based assertion to catch the brief opening prompt after recovery. The existing Uvicorn WebSocket deprecation warning remains.
+- The public Render script still used the receipt-based timer when checked. No production deploy or physical phone verification performed. Delay estimates can be inaccurate on asymmetric networks and a later stall can still interrupt play. Next is **P3.4**. Deploy the web service between rounds, reload both browsers for the new readiness protocol and repeat the [human checks](TESTING.md#human-gate) with each device creating a room.
 
 ### 2026-12-30 · P3.10 · Opening serve and notifications based on 9629e3b
 

@@ -24,6 +24,7 @@ MATCH_ID = "00000000-0000-4000-8000-000000000001"
         {"v": 1, "type": "turn", "seq": 2_147_483_647, "dir": "N"},
         {"v": 1, "type": "turn", "seq": 1, "dir": "S", "match_id": MATCH_ID},
         {"v": 1, "type": "rematch", "match_id": MATCH_ID},
+        {"v": 1, "type": "ready", "match_id": MATCH_ID, "rev": 2},
     ],
 )
 def test_valid_input_round_trip(frame):
@@ -49,6 +50,8 @@ def test_valid_input_round_trip(frame):
         '{"v":1,"type":"join","code":"ABCD2345\u005cn"}',
         '{"v":1,"type":"rematch"}',
         '{"v":1,"type":"rematch","match_id":"not-a-uuid"}',
+        f'{{"v":1,"type":"ready","match_id":"{MATCH_ID}","rev":true}}',
+        f'{{"v":1,"type":"ready","match_id":"{MATCH_ID}","rev":0}}',
     ],
 )
 def test_malformed_or_unsupported_input(raw):

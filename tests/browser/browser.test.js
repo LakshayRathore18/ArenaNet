@@ -83,6 +83,66 @@ function watchBoard(page) {
   return () => last;
 }
 
+async function delayedStart(t, phoneCreates) {
+  const laptop = await newPage(t);
+  const phone = await newPage(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const board = watchBoard(laptop);
+  for (const page of [laptop, phone]) {
+    await page.evaluate(() => {
+      window.digits = {};
+      const timer = document.querySelector("#countdown");
+      new MutationObserver(() => {
+        if (!timer.hidden && /^[123]$/.test(timer.textContent)) {
+          window.digits[timer.textContent] ??= Date.now();
+        }
+      }).observe(timer, { childList: true });
+    });
+  }
+  // Simulate a slow first paint, then 140 ms each way and a blocked live stream.
+  let release;
+  const blocked = new Promise(resolve => { release = resolve; });
+  t.after(() => release());
+  await phone.routeWebSocket("**/ws", socket => {
+    const server = socket.connectToServer();
+    let first = true;
+    socket.onMessage(data => setTimeout(() => server.send(data), 140));
+    server.onMessage(data => {
+      const frame = JSON.parse(data);
+      const slow = first && ["SYNCING", "COUNTDOWN"].includes(frame.phase);
+      if (slow) first = false;
+      setTimeout(async () => {
+        // In the host case, allow the first live readiness request through, then stall.
+        if (frame.phase === "RUNNING" && (!phoneCreates || frame.tick > 6)) await blocked;
+        socket.send(data);
+      }, slow ? 700 : 140);
+    });
+  });
+  if (phoneCreates) await joinRoom(laptop, await createRoom(phone));
+  else await joinRoom(phone, await createRoom(laptop));
+  await laptop.waitForFunction(() => Number(document.querySelector("#tick").value) >= 48, null, { timeout: 9000 });
+  const [a, b] = await Promise.all([laptop, phone].map(page => page.evaluate(() => window.digits)));
+  const skew = [3, 2, 1].map(n => Math.abs(a[n] - b[n]));
+  console.log(JSON.stringify({ countdown_skew_ms: skew, stalled_tick: board().tick, puck: board().puck }));
+  assert.ok(skew.every(ms => ms < 120), JSON.stringify(skew));
+  assert.deepEqual(board().puck, { x: 240, y: 360 });
+  await laptop.keyboard.press("d");
+  await laptop.waitForFunction(() => Number(document.querySelector("#tick").value) >= 54);
+  assert.ok(phoneCreates ? board().players.B.x < 240 : board().players.A.x > 240);
+  release();
+  await phone.waitForFunction(() => {
+    const goal = document.querySelector("#goal");
+    return !goal.hidden && goal.textContent === "Move your paddle" && Number(document.querySelector("#tick").value) > 54;
+  });
+  await laptop.waitForFunction(() => Number(document.querySelector("#tick").value) >= 90);
+  assert.notEqual(board().puck.y, 360);
+  await phone.getByRole("button", { name: "Leave room" }).click();
+}
+
+test("a delayed join and a stalled first stream keep the countdown and serve together",
+  { timeout: 16000 }, t => delayedStart(t, false));
+test("a delayed host with a freeze after tick six gets time to recover",
+  { timeout: 16000 }, t => delayedStart(t, true));
+
 test("mouse and keyboard players see the same moving paddles", { timeout: 15000 }, async (t) => {
   const host = await newPage(t, { viewport: { width: 1280, height: 720 } });
   const guest = await newPage(t);
@@ -378,6 +438,7 @@ test("refresh restores the seat during countdown and play", { timeout: 20000 }, 
 
   for (const title of ["Get ready", "Round in progress"]) {
     await guest.getByRole("heading", { name: title }).waitFor();
+    if (title === "Get ready") await guest.locator("#countdown").filter({ hasText: /^3$/ }).waitFor();
     if (title === "Round in progress") {
       await guest.waitForFunction(() => Number(document.querySelector("#tick").value) > 0);
     }

@@ -13,6 +13,7 @@ from app.protocol import (
     FrameError,
     Join,
     PaddleTarget,
+    Ready,
     Rematch,
     Request,
     Resume,
@@ -73,7 +74,7 @@ async def _read(socket: WebSocket, room: Room, peer: Outbox) -> None:
         frame = await _receive(socket)
         if peer.replaced:
             return
-        if not isinstance(frame, (Turn, PaddleTarget, Rematch)):
+        if not isinstance(frame, (Turn, PaddleTarget, Ready, Rematch)):
             raise Rejected("invalid")
         if isinstance(frame, (Turn, PaddleTarget)):
             totals["turns_received"] += 1
@@ -86,11 +87,12 @@ async def _read(socket: WebSocket, room: Room, peer: Outbox) -> None:
             if isinstance(frame, (Turn, PaddleTarget)):
                 totals["turns_rejected"] += 1
             raise Rejected("rate_limited", 1013)
-        submitted = (
-            room.turn(peer, frame)
-            if isinstance(frame, (Turn, PaddleTarget))
-            else room.vote_rematch(peer, frame.match_id)
-        )
+        if isinstance(frame, Ready):
+            submitted = room.ready(peer, frame)
+        elif isinstance(frame, Rematch):
+            submitted = room.vote_rematch(peer, frame.match_id)
+        else:
+            submitted = room.turn(peer, frame)
         if not submitted:
             if isinstance(frame, (Turn, PaddleTarget)):
                 totals["turns_rejected"] += 1

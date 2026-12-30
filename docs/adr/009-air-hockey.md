@@ -17,3 +17,9 @@ Sweep relative motion for first contact within each existing substep. Keep the t
 ## P3.10 amendment · Adopted 2026-12-30
 
 The owner reported a goal immediately after the countdown. With both paddles untouched, the previous opening vector (82, 420) missed the paddle and scored on tick 25. For a fresh room or rematch, reuse the server's serve hold for 30 ticks of paddle control, then launch at (22, 240) toward the starting paddle. Keep the three-second countdown, normal post-goal serves and wire format. A centered player gets a return without reacting instantly. Moving away can still concede a goal.
+
+## P3.11 amendment · Adopted 2026-12-30
+
+The two-device playtest reported staggered countdowns and a first-round freeze. Previously each client added three seconds to its own receipt time. The room sent no updates during that interval and had no evidence that either browser had drawn the rink before launching.
+
+For hockey, wait for both browsers to draw the rink, then sample a second round trip. Use half the faster sample per seat as an estimate of delivery time. Include a short lead before showing 3 and refresh the shared countdown from the room clock. During the opening hold, check that each browser can draw live updates before releasing the puck. Keep paddle motion responsive while waiting and bound both waits. Scope replies to the current seat binding, match and requested revision. The extra exchanges cost startup time and cannot remove sustained jitter or asymmetric network delay. Grid clients retain their old protocol.

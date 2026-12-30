@@ -211,6 +211,8 @@ export function setupRink(sendTarget) {
     seat = player;
     canvas.classList.toggle("away", seat === "B");
     if (frame.phase !== "RUNNING") {
+      if (frame.phase === "COUNTDOWN" && state?.phase === "COUNTDOWN" &&
+          frame.match_id === state.match_id) return;
       stop();
       if (frame.phase === "COUNTDOWN") state = frame;
       drawBoard(frame);

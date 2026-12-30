@@ -14,8 +14,16 @@ from app.hockey import (
     Rink,
     step,
 )
-from app.protocol import FrameError, PaddleTarget, parse_frame
-from app.room import AdmissionRequest, Input, Outbox, RematchVote, Room
+from app.protocol import FrameError, PaddleTarget, Ready, parse_frame
+from app.room import (
+    AdmissionRequest,
+    Disconnect,
+    Input,
+    Outbox,
+    ReadyReply,
+    RematchVote,
+    Room,
+)
 
 MATCH = "00000000-0000-4000-8000-000000000001"
 TARGET = {"v": 1, "type": "paddle", "match_id": MATCH, "seq": 1, "x": 200, "y": 600}
@@ -127,18 +135,101 @@ def test_goal_resets_puck_and_fifth_goal_freezes_result():
     assert step(final, {"B": (30, 30)}) == final
 
 
-@pytest.mark.asyncio
-async def test_opening_allows_positioning_before_launch_then_returns_an_idle_serve():
+def joined():
     a, b = Outbox(), Outbox()
     room = Room(MATCH, "ABCD2345", a, game="hockey", clock=lambda: 0)
     reply = asyncio.get_running_loop().create_future()
     room._dispatch(AdmissionRequest(b, reply), 0)
+    assert room.phase == "SYNCING"
+    return room, a, b
+
+
+def ready(room, peer):
+    return ReadyReply(
+        peer, Ready(v=1, type="ready", match_id=room.match_id, rev=room.ready_rev)
+    )
+
+
+def countdown(room, now=0):
+    for _ in range(2):
+        for player in room.seats.values():
+            room._dispatch(ready(room, player.connection), now)
+    assert room.phase == "COUNTDOWN"
+
+
+def advance_with_ready(room):
+    now = room.deadline
+    room._advance(now)
+    if room.ready_rev:
+        for player in room.seats.values():
+            room._dispatch(ready(room, player.connection), now)
+
+
+@pytest.mark.asyncio
+async def test_only_both_current_screens_can_begin_the_shared_countdown():
+    room, a, b = joined()
+    old = ready(room, b)
+    room._dispatch(ready(room, a), 0.04)
+    room._dispatch(ready(room, a), 0.1)
+    room._advance(4)
+    assert room.phase == "SYNCING" and room.board.tick == 0
+    room._dispatch(old, 4)
+    room._dispatch(old, 4.01)
+    room._dispatch(ready(room, a), 4.06)
+    assert room.phase == "SYNCING"
+    room._dispatch(ready(room, b), 4.28)
+    first = json.loads(await a.receive())
+    assert first == json.loads(await b.receive())
+    assert first["phase"] == "COUNTDOWN"
+    assert first["delay_ms"] == {"A": 20, "B": 140}
+    room._advance(4.58)
+    later = json.loads(await a.receive())
+    assert later["remaining_ms"] == pytest.approx(first["remaining_ms"] - 300, abs=1)
+    assert later["tick"] == 0 and later["rev"] > first["rev"]
+
+
+@pytest.mark.asyncio
+async def test_sync_recovery_rejects_replaced_socket_and_times_out_without_scoring():
+    room, a, b = joined()
+    room._dispatch(ready(room, a), 0.2)
+    room._dispatch(Disconnect(a), 1)
+    assert room.phase == "PAUSED"
+    replacement = Outbox()
+    room._resume(replacement, room.seats["A"].token, 3)
+    assert room.deadline == 12
+    room._dispatch(ready(room, a), 4)
+    room._dispatch(ready(room, b), 5)
+    assert set(room.replies) == {"B"}
+    room._dispatch(ready(room, replacement), 12)
+    assert room.outcome.reason == "sync_timeout" and room.outcome.winner is None
+    assert room.board.tick == 0
+
+
+@pytest.mark.asyncio
+async def test_live_paddles_work_while_waiting_for_both_screens_or_timeout():
+    room, a, _ = joined()
+    countdown(room)
+    room._advance(room.deadline)
+    room._dispatch(Input(a, PaddleTarget(**TARGET)), room.deadline - 0.01)
+    for _ in range(60):
+        room._advance(room.deadline)
+    room._dispatch(ready(room, a), room.deadline - 0.01)
+    assert room.board.a.x == 200 and room.board.puck == Puck()
+    room._advance(room.deadline + 10)
+    assert room.outcome.reason == "sync_timeout" and room.outcome.winner is None
+    assert room.board.a.score == room.board.b.score == 0
+
+
+@pytest.mark.asyncio
+async def test_opening_allows_positioning_before_launch_then_returns_an_idle_serve():
+    room, a, _ = joined()
+    countdown(room)
     room._advance(room.deadline)
     start = room.board
     assert start.serve_ticks == 30
     room._dispatch(Input(a, PaddleTarget(**TARGET)), room.deadline - 0.01)
     for _ in range(30):
-        room._advance(room.deadline)
+        advance_with_ready(room)
         assert room.board.puck == start.puck
     assert room.board.a.target == (200, 600) and room.seats["A"].ack == 1
     room._advance(room.deadline)
@@ -153,10 +244,8 @@ async def test_opening_allows_positioning_before_launch_then_returns_an_idle_ser
 
 @pytest.mark.asyncio
 async def test_hockey_ack_and_rematch_under_one_room_clock():
-    a, b = Outbox(), Outbox()
-    room = Room(MATCH, "ABCD2345", a, game="hockey", clock=lambda: 0)
-    reply = asyncio.get_running_loop().create_future()
-    room._dispatch(AdmissionRequest(b, reply), 0)
+    room, a, b = joined()
+    countdown(room)
     move = Input(a, PaddleTarget(**TARGET))
     room._dispatch(move, 0)
     assert room.seats["A"].pending is None
@@ -175,7 +264,7 @@ async def test_hockey_ack_and_rematch_under_one_room_clock():
     for _ in range(500):
         if room.phase == "FINISHED":
             break
-        room._advance(room.deadline)
+        advance_with_ready(room)
     assert room.phase == "FINISHED"
     end = room.deadline - 1
     for peer in (a, b):
@@ -185,6 +274,11 @@ async def test_hockey_ack_and_rematch_under_one_room_clock():
         and room.board.serve_ticks == 30
         and room.match_id != MATCH
     )
+    assert room.phase == "SYNCING"
+    stale = ReadyReply(a, Ready(v=1, type="ready", match_id=MATCH, rev=room.ready_rev))
+    room._dispatch(stale, end)
+    assert not room.replies
+    countdown(room, end)
     room._advance(room.deadline)
     room._dispatch(move, room.deadline - 0.01)
     assert room.seats["A"].pending is None

@@ -42,7 +42,9 @@ For an optional [hosted playtest](README.md#deploy-a-render-playtest), Render ro
 
 ### Air hockey
 
-Every room and rematch starts with `new_rink()`. After the three-second countdown the server accepts paddle targets in RUNNING and holds the puck at center for 30 ticks. The opening velocity is (22, 240) units per second toward A. An untouched paddle returns this shot. Subsequent serves retain the shorter 21-tick hold and the original speed.
+Every hockey room and rematch starts with `new_rink()`. In SYNCING the room requests two rounds of readiness replies after rendering. For each seat take half the shorter round trip, capped at 350 ms. Schedule a three-second countdown with a 350 ms lead. Refresh the remaining time every 100 ms. Each browser subtracts its delay estimate and keeps the earliest implied local deadline. A late packet cannot rewind a digit. Asymmetric paths, scheduling and jitter can still offset the displays.
+
+In RUNNING the server accepts paddle targets and holds the puck at center for at least 30 ticks. On tick 6 request a live confirmation. Each browser waits for a paint opportunity and a subsequent update. Until both confirm, keep at least 12 ticks on the opening hold while paddles can move. Each readiness stage (initial sync and live confirmation) has a ten-second timeout. Failure ends the round without a winner and permits a rematch. The opening velocity is (22, 240) units per second toward A. An untouched paddle returns this shot. Subsequent serves retain the shorter 21-tick hold and the original speed.
 
 The browser creates a [rink](app/hockey.py) 480 units wide and 720 high with origin at the top left. A defends the bottom and B defends the top. The server takes each seat's latest target at 30 Hz. The paddles start at (240,620) and (240,100), have radius 30 and move up to 1200 units per second toward the last accepted target. Clamp x to 62–418, A's y to 406–658 and B's y to 62–314. This reserves room for the puck at the rails and center.
 
@@ -68,16 +70,22 @@ Use integer coordinates with origin at upper left, x right, y down. Board width 
 ~~~mermaid
 stateDiagram-v2
   [*] --> WAITING: create
-  WAITING --> COUNTDOWN: second seat
+  WAITING --> COUNTDOWN: grid pair
+  WAITING --> SYNCING: hockey pair
+  SYNCING --> COUNTDOWN: both screens ready
+  SYNCING --> PAUSED: disconnect
+  SYNCING --> FINISHED: sync timeout
+  PAUSED --> SYNCING: both return
   WAITING --> [*]: expiry or creator leaves
-  COUNTDOWN --> RUNNING: 3 seconds
-  RUNNING --> FINISHED: five goals or legacy game end
+  COUNTDOWN --> RUNNING: shared deadline
+  RUNNING --> FINISHED: five goals, sync timeout or legacy game end
   COUNTDOWN --> PAUSED: disconnect
   RUNNING --> PAUSED: disconnect
   PAUSED --> COUNTDOWN: both connected, restore remaining time
   PAUSED --> RUNNING: both connected, wait one tick
   PAUSED --> FINISHED: grace or pause budget expires
-  FINISHED --> COUNTDOWN: both connected seats vote for rematch
+  FINISHED --> COUNTDOWN: grid rematch
+  FINISHED --> SYNCING: hockey rematch
   FINISHED --> [*]: retention ends
 ~~~
 
@@ -97,6 +105,7 @@ One UTF-8 JSON object per text message on /ws. Require integer v=1 and string ty
 | Client first | join | code, eight uppercase unambiguous characters from ABCDEFGHJKLMNPQRSTUVWXYZ23456789. Claim B atomically if still waiting. |
 | Client first | resume | code, token. The token is a 43-character base64url string without padding. Bind current connection to its seat. |
 | Server first success | welcome | match_id UUID string, code, seat A or B, token, ack for this seat. Deliver privately before first snapshot. |
+| Client bound | ready | Hockey only. Required match_id UUID and integer rev 1–2147483647 matching the outstanding ready_rev. Accept once per current seat binding during SYNCING or the RUNNING opening hold. |
 | Client bound | paddle | Hockey target. Required match_id UUID, seq 1–2147483647 and integer x 0–480 and y 0–720. Only RUNNING in a hockey room. |
 | Client bound | turn | seq integer 1 through 2147483647, dir N/E/S/W, match_id UUID string. Only RUNNING. The first round also accepts a missing or null match_id for existing clients. |
 | Client bound | rematch | match_id UUID string of the finished round. One vote per active seat while both seats are connected. |
@@ -105,14 +114,14 @@ One UTF-8 JSON object per text message on /ws. Require integer v=1 and string ty
 
 Example input is `{"v":1,"type":"turn","seq":7,"dir":"N"}`. Generate codes with secrets.choice and separate seat credentials with secrets.token_urlsafe(32). Never include secrets in URLs, logs, public state or database. Possession permits replacement even if the previous socket looks alive. Bind a fresh outbox as the new seat generation, clear that seat's pending turn, close the previous socket with private code 4001 and ignore messages and disconnects carrying old outboxes. Keep the token stable until room deletion. A copied token can take over a seat.
 
-- rev starts at 1 and increases per published state across the room's lifetime. Broadcast identical immutable data to both seats. remaining_ms is null except during waiting, countdown, pause or retention, where it gives time until the next deadline at publication. Browsers can animate that timer locally without advancing the phase. Every snapshot of a rematch includes previous_match_id. Snapshots with pending rematch votes include rematch_ready, an array of seat labels.
-- Hockey snapshots carry game `hockey`, puck {x,y}, integer serve_ticks and players A and B with x, y, score, connected and ack. Unclaimed B is null. Terminal reasons are goals, forfeit or abandoned.
+- rev starts at 1 and increases per published state across the room's lifetime. Broadcast identical immutable data to both seats. remaining_ms is null except during waiting, syncing, countdown, pause or retention, where it gives time until the next deadline at publication. Browsers can animate that timer locally without advancing the phase. Every snapshot of a rematch includes previous_match_id. Snapshots with pending rematch votes include rematch_ready, an array of seat labels.
+- Hockey snapshots carry game `hockey`, puck {x,y}, integer serve_ticks and players A and B with x, y, score, connected and ack. Unclaimed B is null. While waiting for replies include ready_rev, the revision that first requested them. During countdown include delay_ms keyed by A and B. Terminal reasons are goals, forfeit, abandoned or sync_timeout.
 - For grid rooms, players is an object keyed by A and B. Unclaimed B is null. Each player has x, y, dir, connected, crashed and ack. occupied is the sorted list of blocked cell indices (y × 31 + x), including heads. Before B joins only A is present. outcome is null until terminal, then an object with winner A, B or null and reason collision, limit, forfeit or abandoned. A null winner on collision or limit means draw.
 - Start seq at 1 each round. Accept gaps. Keep the highest valid pending sequence above both ack and any pending turn. For grid turns re-evaluate against the current heading at consumption. ack is the last consumed sequence, including straight turns. A higher ack can supersede an intermediate turn. Use exact ack matches when measuring latency. After replacement begin at welcome.ack + 1. An established connection only accepts increasing revisions and follows a new match UUID if the snapshot names the currently bound match as its predecessor. A fresh connection binds to the match in its private welcome.
 
 ### Example messages for tests
 
-An air hockey pair sends `{"v":1,"type":"create","game":"hockey"}` and `{"v":1,"type":"join","game":"hockey","code":"ABCD2345"}`. After the countdown a target looks like `{"v":1,"type":"paddle","seq":1,"match_id":"00000000-0000-4000-8000-000000000001","x":200,"y":550}`.
+An air hockey pair sends `{"v":1,"type":"create","game":"hockey"}` and `{"v":1,"type":"join","game":"hockey","code":"ABCD2345"}`. For each distinct ready_rev, each sends a reply such as `{"v":1,"type":"ready","match_id":"00000000-0000-4000-8000-000000000001","rev":2}`. After the countdown a target looks like `{"v":1,"type":"paddle","seq":1,"match_id":"00000000-0000-4000-8000-000000000001","x":200,"y":550}`.
 
 The following are two original grid client messages on separate connections, then one shared start state after the countdown. Each browser receives a private welcome before its first snapshot.
 

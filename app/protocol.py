@@ -21,7 +21,7 @@ type MatchId = Annotated[
 ]
 
 type Game = Literal["grid", "hockey"]
-type Phase = Literal["WAITING", "COUNTDOWN", "RUNNING", "PAUSED", "FINISHED"]
+type Phase = Literal["WAITING", "SYNCING", "COUNTDOWN", "RUNNING", "PAUSED", "FINISHED"]
 type ErrorReason = Literal["invalid", "unavailable", "full", "busy", "rate_limited"]
 
 
@@ -63,12 +63,18 @@ class PaddleTarget(ClientFrame):
     y: int = Field(ge=0, le=hockey.HEIGHT)
 
 
+class Ready(ClientFrame):
+    type: Literal["ready"]
+    match_id: MatchId
+    rev: int = Field(ge=1, le=MAX_SEQUENCE)
+
+
 class Rematch(ClientFrame):
     type: Literal["rematch"]
     match_id: MatchId
 
 
-type Request = Create | Join | Resume | Turn | PaddleTarget | Rematch
+type Request = Create | Join | Resume | Turn | PaddleTarget | Ready | Rematch
 
 FRAME = TypeAdapter(Annotated[Request, Field(discriminator="type")])
 
@@ -115,7 +121,9 @@ class SeatStatus:
 @dataclass(frozen=True)
 class MatchOutcome:
     winner: Seat | None
-    reason: Literal["collision", "limit", "goals", "forfeit", "abandoned"]
+    reason: Literal[
+        "collision", "limit", "goals", "forfeit", "abandoned", "sync_timeout"
+    ]
 
 
 def _player(player: Player, status: SeatStatus) -> dict[str, object]:
@@ -151,10 +159,16 @@ def snapshot(
     *,
     previous_match_id: str | None = None,
     rematch_ready: tuple[Seat, ...] = (),
+    ready_rev: int | None = None,
+    delay_ms: Mapping[Seat, int] | None = None,
 ) -> str:
     claimed_b = "B" in seats
     round_fields: dict[str, object] = {}
     if isinstance(board, hockey.Rink):
+        if ready_rev is not None:
+            round_fields["ready_rev"] = ready_rev
+        if delay_ms:
+            round_fields["delay_ms"] = delay_ms
         players = {
             "A": _paddle(board.a, seats["A"]),
             "B": _paddle(board.b, seats["B"]) if claimed_b else None,

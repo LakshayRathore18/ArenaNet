@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from app.protocol import Phase
 
 BUCKETS_MS = (1, 2, 5, 10, 20, 50, 100, 200, 500)
-PHASES = ("WAITING", "COUNTDOWN", "RUNNING", "PAUSED", "FINISHED")
+PHASES = ("WAITING", "SYNCING", "COUNTDOWN", "RUNNING", "PAUSED", "FINISHED")
 logger = logging.getLogger("uvicorn.error").getChild("arenanet")
 
 

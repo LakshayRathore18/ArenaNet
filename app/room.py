@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import ceil
 from secrets import compare_digest, token_urlsafe
 from time import monotonic, perf_counter
@@ -18,6 +18,7 @@ from app.protocol import (
     MatchOutcome,
     PaddleTarget,
     Phase,
+    Ready,
     SeatStatus,
     Turn,
     snapshot,
@@ -26,6 +27,11 @@ from app.protocol import (
 
 WAIT_SECONDS = 120.0
 COUNTDOWN_SECONDS = 3.0
+SYNC_TIMEOUT_SECONDS = 10.0
+COUNTDOWN_LEAD_MS = 350
+COUNTDOWN_UPDATE_SECONDS = 0.1
+CHECK_STREAM_TICK = 6
+MIN_SERVE_TICKS = 12
 TICK_SECONDS = 0.1
 GRACE_SECONDS = 10.0
 PAUSE_BUDGET_SECONDS = 30.0
@@ -83,6 +89,12 @@ class Input:
 
 
 @dataclass(frozen=True)
+class ReadyReply:
+    connection: Outbox
+    frame: Ready
+
+
+@dataclass(frozen=True)
 class RematchVote:
     connection: Outbox
     match_id: str
@@ -93,7 +105,7 @@ class Disconnect:
     connection: Outbox
 
 
-type Command = AdmissionRequest | Input | RematchVote | Disconnect
+type Command = AdmissionRequest | Input | ReadyReply | RematchVote | Disconnect
 
 
 class Room:
@@ -120,7 +132,12 @@ class Room:
         self.rev = 0
         self.overruns = 0
         self.last_tick_lateness_seconds = 0.0
-        self.interrupted: Literal["COUNTDOWN", "RUNNING"] | None = None
+        self.interrupted: Literal["SYNCING", "COUNTDOWN", "RUNNING"] | None = None
+        self.ready_rev: int | None = None
+        self.requested_at = 0.0
+        self.replies: dict[Seat, int] = {}
+        self.delay_ms: dict[Seat, int] = {}
+        self.next_update = 0.0
         self.countdown_left = 0.0
         self.paused_since = 0.0
         self.pause_used = 0.0
@@ -161,6 +178,7 @@ class Room:
                 player.pending = None
                 player.absent_until = None
                 self.rematch_ready.discard(seat)
+                self.replies.pop(seat, None)
                 if self.phase == "PAUSED":
                     self._update_pause(now)
                 else:
@@ -194,6 +212,8 @@ class Room:
             self.outcome,
             previous_match_id=self.previous_match_id,
             rematch_ready=tuple(sorted(self.rematch_ready)),
+            ready_rev=self.ready_rev if self.phase in ("SYNCING", "RUNNING") else None,
+            delay_ms=self.delay_ms if self.phase == "COUNTDOWN" else None,
         )
         if active_step:
             self.metrics.serialization_ms.observe(perf_counter() - started)
@@ -205,6 +225,7 @@ class Room:
         self, now: float, outcome: MatchOutcome, *, active_step: bool = False
     ) -> None:
         self.phase = "FINISHED"
+        self.ready_rev = None
         self.outcome = outcome
         self.deadline = now + RETENTION_SECONDS
         for player in self.seats.values():
@@ -221,11 +242,51 @@ class Room:
         player = self.board.a if seat == "A" else self.board.b
         return not is_reverse(player.direction, turn.dir)
 
-    def _start_countdown(self, now: float, event: str) -> None:
-        self.phase = "COUNTDOWN"
-        self.deadline = now + COUNTDOWN_SECONDS
+    def _request_ready(self, now: float) -> None:
+        self.ready_rev = self.rev + 1
+        self.requested_at = now
+        self.replies.clear()
+
+    def _prepare_round(self, now: float, event: str) -> None:
+        if self.game == "hockey":
+            self.phase = "SYNCING"
+            self.deadline = now + SYNC_TIMEOUT_SECONDS
+            self.delay_ms.clear()
+            self._request_ready(now)
+        else:
+            self.phase = "COUNTDOWN"
+            self.deadline = now + COUNTDOWN_SECONDS
         self._publish(now)
         self._event(event)
+
+    def _confirm_ready(self, seat: Seat, frame: Ready, now: float) -> None:
+        if (
+            self.phase not in ("SYNCING", "RUNNING")
+            or frame.match_id != self.match_id
+            or frame.rev != self.ready_rev
+            or seat in self.replies
+        ):
+            return
+        round_trip_ms = (now - self.requested_at) * 1000
+        self.replies[seat] = round(round_trip_ms / 2)
+        if len(self.replies) < 2:
+            return
+        self.ready_rev = None
+        if self.phase == "RUNNING":
+            return
+        if not self.delay_ms:
+            # First paint and closing the mobile keyboard can inflate the first trip.
+            self.delay_ms = self.replies.copy()
+            self._request_ready(now)
+        else:
+            for player, delay in self.replies.items():
+                self.delay_ms[player] = min(
+                    self.delay_ms[player], delay, COUNTDOWN_LEAD_MS
+                )
+            self.phase = "COUNTDOWN"
+            self.deadline = now + COUNTDOWN_SECONDS + COUNTDOWN_LEAD_MS / 1000
+            self.next_update = now + COUNTDOWN_UPDATE_SECONDS
+        self._publish(now)
 
     def _vote_rematch(self, seat: Seat, match_id: str, now: float) -> None:
         if (
@@ -251,7 +312,7 @@ class Room:
             player.ack = 0
             player.pending = None
             player.absent_until = None
-        self._start_countdown(now, "rematched")
+        self._prepare_round(now, "rematched")
 
     def _update_pause(self, now: float) -> None:
         absences = [
@@ -266,18 +327,19 @@ class Room:
             self.interrupted = None
             self.pause_used += now - self.paused_since
             delay = (
-                self.countdown_left if self.phase == "COUNTDOWN" else self.tick_seconds
+                self.tick_seconds if self.phase == "RUNNING" else self.countdown_left
             )
             self.deadline = now + delay
+            if self.ready_rev is not None:
+                self._request_ready(now)
+            self.next_update = now + COUNTDOWN_UPDATE_SECONDS
             self._event("unpaused")
         self._publish(now)
 
     def _pause(self, now: float, player: PlayerSeat) -> None:
-        if self.phase in ("COUNTDOWN", "RUNNING"):
+        if self.phase in ("SYNCING", "COUNTDOWN", "RUNNING"):
             self.interrupted = self.phase
-            self.countdown_left = (
-                self.deadline - now if self.phase == "COUNTDOWN" else 0.0
-            )
+            self.countdown_left = self.deadline - now
             self.paused_since = now
             self.phase = "PAUSED"
             self._event("paused", "disconnect")
@@ -286,11 +348,26 @@ class Room:
         player.absent_until = now + GRACE_SECONDS
         self._update_pause(now)
 
+    def _wake_at(self) -> float:
+        if self.game == "hockey" and self.phase == "COUNTDOWN":
+            return min(self.next_update, self.deadline)
+        return self.deadline
+
     def _advance(self, now: float) -> bool:
         if now < self.deadline:
+            if now >= self._wake_at():
+                self.next_update = now + COUNTDOWN_UPDATE_SECONDS
+                self._publish(now)
             return True
         if self.phase in ("WAITING", "FINISHED"):
             return False
+        if self.phase == "SYNCING" or (
+            self.phase == "RUNNING"
+            and self.ready_rev is not None
+            and now - self.requested_at >= SYNC_TIMEOUT_SECONDS
+        ):
+            self._finish(now, MatchOutcome(None, "sync_timeout"))
+            return True
         if self.phase == "PAUSED":
             winner = next(
                 (
@@ -328,6 +405,11 @@ class Room:
         started = perf_counter()
         if isinstance(self.board, hockey.Rink):
             self.board = hockey.step(self.board, targets)
+            if self.board.tick == CHECK_STREAM_TICK:
+                self._request_ready(now)
+            # Keep steering responsive even when the other screen hasn't drawn play.
+            if self.ready_rev is not None and self.board.serve_ticks < MIN_SERVE_TICKS:
+                self.board = replace(self.board, serve_ticks=MIN_SERVE_TICKS)
         else:
             self.board = step(self.board, turns)
         self.metrics.step_ms.observe(perf_counter() - started)
@@ -359,7 +441,7 @@ class Room:
                     )
                 elif self.phase == "WAITING":
                     accepted = self._claim("B", command.connection)
-                    self._start_countdown(now, "joined")
+                    self._prepare_round(now, "joined")
                     command.reply.set_result(accepted)
                 else:
                     command.reply.set_result("full")
@@ -380,6 +462,8 @@ class Room:
                 self._publish(now)
             else:
                 self._pause(now, player)
+        elif isinstance(command, ReadyReply):
+            self._confirm_ready(seat, command.frame, now)
         elif isinstance(command, RematchVote):
             self._vote_rematch(seat, command.match_id, now)
         else:
@@ -429,6 +513,9 @@ class Room:
     def turn(self, connection: Outbox, turn: Turn | PaddleTarget) -> bool:
         return self._submit(Input(connection, turn))
 
+    def ready(self, connection: Outbox, frame: Ready) -> bool:
+        return self._submit(ReadyReply(connection, frame))
+
     def vote_rematch(self, connection: Outbox, match_id: str) -> bool:
         return self._submit(RematchVote(connection, match_id))
 
@@ -456,7 +543,7 @@ class Room:
         try:
             while self._advance(self.clock()):
                 try:
-                    async with asyncio.timeout(max(0, self.deadline - self.clock())):
+                    async with asyncio.timeout(max(0, self._wake_at() - self.clock())):
                         command = await self.commands.get()
                 except TimeoutError:
                     continue

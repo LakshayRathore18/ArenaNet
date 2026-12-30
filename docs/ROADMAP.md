@@ -48,6 +48,7 @@ Start only after the owner approves the plan. [TODO](../TODO.md) owns status. Re
 - P3.8 **Prepare the Render playtest**. Provide a free single-worker Blueprint and dashboard instructions. Check the launch settings locally, test the hosted Origin policy and disable hosted metrics. Record any actual hosted run separately from local tests.
 - P3.9 **Improve gameplay accuracy and synchronization**. Reproduce a skipped edge hit and a late block. Check moving contacts across each substep, limit preview near the puck, adapt interpolation to irregular updates and offer optional input timing and frame rate. Verify short gaps, stalls and recovery.
 - P3.10 **Make the first serve playable and surface room events**. Verify control before launch, an opening return without input, rematches, and accessible pop-ups for admission failures, disconnects, recovery and results on desktop and phone.
+- P3.11 **Synchronize room startup**. Wait for both screens, compensate countdown delivery delay and check live updates before the first shot. Delay either seat and verify recovery, bounded waits and playable controls.
 
 **Exit evidence.** Both humans report the same final tick and outcome and can play again. Check the input method, match phase, keyboard focus, mixed ws/wss, LAN connectivity and origin mismatch if steering fails. Explain why the screens can differ briefly while the verdict agrees. P4 and P5 engineering may proceed from P3.3 if human scheduling alone blocks P3.4. Final signoff still requires P3.4.
 

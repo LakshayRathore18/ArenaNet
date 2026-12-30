@@ -39,6 +39,11 @@ export function showPause(reconnecting = false) {
 
 export function showResult(frame, seat, connected) {
   const { winner, reason } = frame.outcome;
+  if (reason === "sync_timeout") {
+    present("error", "Connection", "Start timed out",
+      "Keep the game open on both screens and try again.", true, connected);
+    return;
+  }
   const won = winner === seat;
   const other = seat === "A" ? "B" : "A";
   byId("your-score").textContent = frame.players[seat].score;

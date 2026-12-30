@@ -48,6 +48,8 @@ Enable `ARENA_RUN_LIVE=1` to exercise real TCP connections and transport setting
 
 ## Browser checks
 
+Run the delayed join and delayed host cases with Edge on loopback. Delay the emulated phone's first sync snapshot by 700 ms and subsequent traffic by 140 ms each way. Compare the DOM timestamps for 3, 2 and 1 on the same machine. Require each difference below 120 ms. Hold live updates before tick zero or after tick six, verify the puck is centered at tick 48 and move the laptop paddle. Release the stream and verify play resumes. The fake-clock room tests also cover a missing reply, stale revisions, replaced sockets and a timeout without a winner.
+
 Hold a drag or key through countdown and verify movement before the opening shot. A tap released during countdown must send nothing. Check dialog titles and actions for unavailable rooms, reconnects, forfeit and both players' final outcomes. Escape should return focus to the invite input after an invalid code. Verify that View result restores the rematch controls and that a new round dismisses the result.
 
 The browser tests use independent Playwright contexts against a running server. They check invites and errors, mouse and keyboard control, a touch drag on a rotated rink, small portrait and landscape layouts, shared scores and terminal state, same-room rematch, forfeit, replacement and refresh. A mocked socket checks movement before acknowledgement, stale revision rejection and stopping after a stalled feed. Set `ARENA_BROWSER_MEASURE=1` to time focused keydown and emulated pointerdown through the first movement draw and first acknowledged draw. [Browser tests](../tests/browser/browser.test.js) · [Run instructions](../README.md#run-the-browser-tests)

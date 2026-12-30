@@ -30,6 +30,7 @@ const rematchStatus = byId("rematch-status");
 
 const phases = {
   WAITING: ["Waiting for player B", "Share the invite code to start."],
+  SYNCING: ["Syncing players", "Keep both game screens open."],
   COUNTDOWN: ["Get ready", "Defend the bottom goal."],
   RUNNING: ["Round in progress", "Defend the bottom goal."],
   PAUSED: ["Round paused", "Waiting for the disconnected player to return."],
@@ -67,6 +68,8 @@ let snapshot = null;
 let ready = false;
 let nextSequence = 1;
 let countdownTimer = null;
+let countdownEnd = Infinity;
+let pendingReady = null;
 let retryTimer = null;
 let retryIndex = 0;
 let credentials = loadCredentials();
@@ -148,25 +151,55 @@ function showWelcome(frame) {
 }
 
 function stopCountdown() {
-  clearInterval(countdownTimer);
+  cancelAnimationFrame(countdownTimer);
   countdownTimer = null;
+  countdownEnd = Infinity;
   countdown.hidden = true;
 }
 
-function showCountdown(remainingMs) {
-  const until = performance.now() + remainingMs;
+function showCountdown(frame) {
+  const delay = frame.delay_ms?.[welcome.seat] ?? 0;
+  // A late packet can shorten our estimate, but must never restart a digit.
+  countdownEnd = Math.min(countdownEnd, performance.now() + frame.remaining_ms - delay);
+  if (countdownTimer !== null) return;
   countdown.hidden = false;
   const refresh = () => {
-    const seconds = Math.ceil(Math.max(0, until - performance.now()) / 1000);
-    countdown.toggleAttribute("data-elapsed", seconds === 0);
-    countdown.textContent = seconds ? String(seconds) : "Waiting for server";
-    if (seconds === 0) clearInterval(countdownTimer);
+    const left = countdownEnd - performance.now();
+    const number = left <= 3000 && left > -200;
+    const label = number ? String(Math.max(1, Math.ceil(left / 1000))) : "Syncing…";
+    if (countdown.textContent !== label) {
+      countdown.toggleAttribute("data-elapsed", !number);
+      countdown.textContent = label;
+    }
+    countdownTimer = requestAnimationFrame(refresh);
   };
-  countdownTimer = setInterval(refresh, 100);
   refresh();
 }
 
+function confirmAfterDraw(frame) {
+  if (!frame.ready_rev) return;
+  const connection = socket;
+  const confirm = () => send(connection, "ready", { match_id: frame.match_id, rev: frame.ready_rev });
+  if (pendingReady?.rev === frame.ready_rev) {
+    // One live frame followed by silence isn't a working stream.
+    if (pendingReady.awaitingUpdate) {
+      pendingReady.awaitingUpdate = false;
+      confirm();
+    }
+    return;
+  }
+  pendingReady = { rev: frame.ready_rev, awaitingUpdate: false };
+  // Give the browser a paint opportunity after changing screens or starting play.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (socket !== connection || connection.readyState !== WebSocket.OPEN ||
+        snapshot?.ready_rev !== frame.ready_rev || snapshot.match_id !== frame.match_id) return;
+    if (frame.phase === "RUNNING") pendingReady.awaitingUpdate = true;
+    else confirm();
+  }));
+}
+
 function describeOutcome({ winner, reason }) {
+  if (reason === "sync_timeout") return "Both screens need to be open. Try a rematch.";
   if (reason === "abandoned") return "Round abandoned.";
   const result = winner ? `Player ${winner} wins` : "Draw";
   return `${result} · ${endReasons[reason]}`;
@@ -190,9 +223,10 @@ function showSnapshot(frame) {
     inviteBox.hidden = frame.phase !== "WAITING" || welcome.seat !== "A";
     leave.textContent = "Leave room";
     stopCountdown();
-    if (frame.phase === "COUNTDOWN") showCountdown(frame.remaining_ms);
+    pendingReady = null;
     if (frame.phase === "PAUSED") showPause();
   }
+  if (frame.phase === "COUNTDOWN") showCountdown(frame);
   if (frame.players.A.score !== snapshot?.players.A.score ||
       frame.players.B?.score !== snapshot?.players.B?.score || !snapshot) {
     scoreA.textContent = frame.players.A.score;
@@ -210,6 +244,10 @@ function showSnapshot(frame) {
     }
   }
   goal.hidden = frame.phase !== "RUNNING" || !frame.serve_ticks;
+  if (!goal.hidden && goal.dataset.kind === "opening" && !frame.players.A.score && !frame.players.B.score) {
+    const label = frame.ready_rev && frame.tick >= 18 ? "Syncing players…" : "Move your paddle";
+    if (goal.textContent !== label) goal.textContent = label;
+  }
   snapshot = frame;
   if (!ready) {
     ready = true;
@@ -218,6 +256,7 @@ function showSnapshot(frame) {
   if (frame.phase === "FINISHED") updateRematch(phaseChanged);
   tick.value = frame.tick;
   rink.update(frame, welcome.seat);
+  confirmAfterDraw(frame);
 }
 
 function stopRecovery(message, title = "Room unavailable") {

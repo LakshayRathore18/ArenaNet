@@ -51,7 +51,7 @@ Anyone can reach the service and create a room. Use it for a small playtest with
 ## Play in the browser
 
 1. Open the [local lobby](http://127.0.0.1:8000/) in two browser contexts. Select **Create room** in the first and **Join room** with the invite code in the second.
-2. Drag on your half of the rink or use arrows / WASD. Each player defends the bottom goal. Hold a control through the countdown to move as play starts. You have one second to position your paddle before the opening shot. Staying centered returns the first serve.
+2. Keep both screens open while **Syncing players** appears. The countdown starts automatically. Drag on your half of the rink or use arrows / WASD. Each player defends the bottom goal. Hold a control through the countdown to move as play starts. The puck waits at least one second and until both screens confirm live updates. Staying centered returns the first serve. If the start times out, both players can choose **Rematch**.
 3. Refresh the same tab during countdown or play to recover your seat. When the server detects a disconnect, play pauses and the seat has up to 10 seconds to return. If the grace period expires with one player connected, that player wins by forfeit.
 4. The result pop-up shows your score first and the final tick. Both players can select **Rematch** within 30 seconds to start another round. If you dismiss the pop-up, select **View result** to reopen it. Select **Leave room** to return to the lobby and clear that tab's saved seat.
 
