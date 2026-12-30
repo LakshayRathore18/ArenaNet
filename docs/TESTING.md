@@ -1,0 +1,84 @@
+# Verification and benchmarking plan
+
+For the local health checks see [setup](../README.md#run-locally) and [execution evidence](HANDOFF.md#implementation-evidence). No benchmark has run. The numbers below define workloads, rule fixtures and proposed targets. A number may move to the results section only with a reproducible run. [Roadmap](ROADMAP.md) · [Protocol and rules](../ARCHITECTURE.md)
+
+## Deterministic fixtures
+
+Use the pure step for these tests. Number moves from 1. Apply listed turns just before the numbered move. Never advance a finished game.
+
+| Fixture | Input | Expected result |
+|---|---|---|
+| Symmetry | Standard starts, no turns | Last valid heads (30,6) and (0,14) at tick 27. Both crash on 28. |
+| One survivor | A turns north on tick 1, B continues west | A leaves the grid on 7. B wins at (20,14). |
+| Contested cell | Construct A (4,5) east, B (6,5) west, only heads occupied | Both crash. Cell (5,5) remains empty. Reversing evaluation order changes nothing. |
+| Swap | A (4,5) east, B (5,5) west | Both crash into occupied cells. |
+| Turn selection | Starting A receives seq 1 north, 2 west, 3 south before the first deadline | West reverses the original heading. Only south applies. A at (3,7), ack 3. Repeat without seq 3 and expect north, ack 1. |
+| Simultaneous finish | From the long fixture below, change A's move 200 to north | Impact wins over the time limit. B wins and A stays on its last valid square. |
+
+**Reachable limit fixture.** Starting from the normal board, A turns north on moves 28, 59, 90, 121, 152 and 183. On the move immediately following each north turn, steer W, E, W, E, W, E respectively. B uses the opposite direction on every change. Continue straight on all other steps. A sweeps the top rows and B sweeps the bottom. Expect a limit draw at tick 200, A at (17,0), B at (13,20) and 402 unique occupied cells. This fixture needs exact tick control. Use it for unit tests, separate from network timing.
+
+## Network and failure matrix
+
+Test the room with an injected monotonic clock, then separately through a real single-worker server. Use synchronization barriers for races. Vary enqueue order and record a failing seed. Give live tests bounded timeouts and always close clients and await shutdown.
+
+| Phase | Trial | Pass condition |
+|---|---|---|
+| P0–P1 | Fresh install, readiness, clean shutdown, replay and swapped evaluation | Repeatable health response, all rule fixtures pass, no shared state across instances |
+| P2 | Two applicants race for B, cancel a pending join, force code collision and stale room cleanup | One B at most, no lost existing room or orphan socket. Failed joins receive a defined rejection. |
+| P2 | Two active rooms, stale/duplicate sequences, guessed score, invalid direction, extra fields, missing Origin, oversize input and rate excess | No forged mutation or cross-room state. Record transport refusal versus application rejection separately. |
+| P2 | Advance a fake clock across several deadlines with a busy queue | One step on wake, overrun recorded, no burst. Pre-boundary and post-boundary turns go to the documented ticks. |
+| P3 | Two scripted browsers and a third join attempt | Same shared snapshots and result, readable refusal for third. Automatic test only. |
+| P4 | Refresh during countdown and running, restore before grace, at grace and after grace | No progress while paused. Saved countdown resumes. Expiry wins ties. At most one terminal outcome. |
+| P4 | Replace a live socket, then release delayed old input and old close. Resume twice and with wrong credentials. | Only the newest valid connection steers. Old cleanup cannot evict it. No token in logs, shared frames or metrics. |
+| P4 | Drop both seats with staggered deadlines. Repeat short outages to exhaust total pause budget. | No extension of an existing deadline. Abandoned if both absent at expiry. Otherwise present seat wins. |
+| P4 | Block one fake send, pause a real receiver, saturate command queue, run a healthy second match | At most one queued picture per socket plus one in flight. Timed-out sends disconnect. Second game advances. OS buffers may mask a slow reader, so retain the fake-send test. |
+| P4 | Explicit close, silent network loss, shutdown, kill and restart | Record detection, grace and resume separately. Restart forgets active games. Clients stop retrying stale seats and can start again. Wait through retention and verify registry, socket and task counts return to idle. |
+| P5 | Feed comparator altered occupancy, duplicate revision, no shared revision, lost acknowledgements and identical samples | Flag divergence, ordering failure and insufficient evidence separately. No missing sample becomes a zero-duration success. |
+| P6 if enabled | Duplicate result, conflicting result, DB unavailable, retry exhaustion, queue full, restart | One correct row per committed ID, conflicting fixture flagged, loss counted, live play independent. Run the entire default suite without DB. |
+
+## Human gate
+
+Use **two people with two independently focused browsers**, preferably laptops with keyboards. Sharing keyboard focus between windows is unreliable. On an isolated private network, use the same server address in both browsers and the explicit allowed origin. See [Microsoft's WSL networking guidance](https://learn.microsoft.com/en-us/windows/wsl/networking#accessing-a-wsl-2-distribution-from-your-local-area-network-lan) if localhost works but a second device cannot reach the server. Native Windows is an alternative. Avoid public exposure. Revert any temporary private inbound rule and return to loopback afterward.
+
+1. A creates a room and shares just the code. B joins. Confirm seat labels, countdown and sides. A third independent context must fail to join.
+2. Have each human make a visible turn. Confirm the other person sees it. Compare terminal tick, winner and reason. Create a new room, swap who creates and repeat.
+3. At P4/P7 also reload during play, verify pause and restoration, then intentionally disconnect long enough to forfeit in a fresh round. Compare the final verdict wherever available. Exercise a second room concurrently with a scripted pair if necessary.
+4. Record in the handoff the revision, date, two device/browser versions, network, actions, observed results and failures. Redact credentials. Use participant labels only. A recording is optional. No human availability means P3.4 is BLOCKED, even if all synthetic tests pass.
+
+## P5 measurement contract
+
+Use a separate driver process on loopback. No database, reload, debugger or unrelated heavy jobs. Keep server and driver measurements distinct. A colocated test shares CPU and omits internet travel time.
+
+**Proposed target** · Maintain 10 pairs of simulated players for a five-minute measurement window, continuously creating fresh rooms after terminal states. Seek p95 active tick lateness ≤20 ms and p95 send-to-exact-ack ≤200 ms in each of three trials. Require zero divergent shared revisions and zero contradictory outcomes. Compare at least one shared running revision and the terminal board for every completed healthy pair. Flag missing evidence. Require ≥99% of scheduled legal probes sent during stable running windows to receive an exact ack within 1 s, and report unsent probes separately. Treat a missed performance target as a result to investigate. Never waive a consistency failure.
+
+**Load shape**
+
+1. Prove one complete match and the comparator first. Run 1, 5 and 10 pairs in separate trials. Stagger pairs over the first 5 s. Warm up 30 s, measure 300 s, stop creating rooms and drain. Repeat each tier three times with the same documented seed list. Clear the server between trials or verify full cleanup. Keep each measured window separate.
+2. Each pair creates and joins, waits for RUNNING, sends a legal straight probe every 400 ms starting 200 ms after observing RUNNING and turns once instead of going straight at the fourth probe. A turns north and B south. Continue in the new direction until terminal. Close both sockets on receipt of final state and create a fresh pair immediately. Use a seed for pair start jitter. Lost or delayed packets may change game endings. Record actual outcomes. For a separate stress case use a higher input rate or slow consumer, changing one factor at a time.
+3. Schedule probes by the driver's monotonic clock independently of replies. Log late or skipped sends without catch-up bursts. Report actual concurrent connected, countdown, running, paused and retained rooms over time. The fixed-pair test slows its rematch rate when the server slows. It is a closed workload. Twenty connected players need not be twenty moving players. Never call this an arrival-rate capacity test.
+4. A finished room occupies a slot for 30 s. Estimate total slots as current pairs plus completions in the last 30 s. At 10 pairs finishing every 5 s that would be about 70 slots, an illustrative calculation. Rejects at the configured 100-room cap measure that policy. Separate them from CPU saturation. If the driver falls behind or the desired pairs cannot be maintained, publish the shortfall and repeat after diagnosing it.
+5. Rehearse failure trials separately from healthy runs. If needed, compare one change against baseline using identical thresholds, seeds, versions, topology, warmup and durations. Alternate order, include all runs, compare paired percentiles and resource cost. Retain the simpler version if benefit falls within run-to-run variation.
+
+**Measurements**
+
+| Quantity | Calculation and caveat |
+|---|---|
+| Tick delay and cost | Per active step, max(0, actual start − scheduled start) before any rebase. Time step plus serialization separately. Count overruns. Exclude pauses and waiting. |
+| Input through server and back | On the same driver clock subtract send time from first receipt of a snapshot with the exact seat ack for that sequence and match. Report p50/p95/p99, counts, missing, skipped, superseded and timed-out probes. A later higher ack is insufficient. |
+| Human response proxy | In an instrumented browser pair keydown to first Canvas draw with that exact ack using performance.now() on that browser. Report sample size and focus. This includes client work but omits physical display scanout. Never infer one-way delay by comparing machines. |
+| State agreement | Compare canonical public snapshot objects keyed by match_id and rev, including tick, heads, occupancy, acks and outcome. Compare overlapping revisions only. Report overlap and gaps. Compare final gameplay fields even if disconnects change the final revision. |
+| Throughput | Divide sent turns, consumed turns, completed sends, application bytes and finished matches separately by measured seconds. JSON bytes exclude network framing. Count failed admissions and snapshot replacements. |
+| Recovery | Record local close-to-detection where observable, server detection-to-expiry, and client reconnect-start to first restored snapshot on their respective clocks. Report success fraction before deadline. |
+| Resources | Sample process CPU and resident memory once per second with OS tools or a documented test-only sampler. Include driver lag, queue high-water marks, idle baseline, peak and post-drain values. Note CPU normalization and WSL limits. |
+
+Use loopback-only GET /metrics with aggregate JSON counters and gauges. Include open sockets, active rooms by phase, admissions by result, turns received/consumed/rejected, snapshots sent/replaced, payload bytes, command queue peak, disconnects by cause, resumes, completions, timeouts and overruns. For lateness and step duration keep cumulative histogram counts at 1, 2, 5, 10, 20, 50, 100, 200, 500 ms and overflow. Subtract start counts from end counts. Report a bucket upper bound for percentiles, never invented precision. For raw driver samples use nearest rank, sorted item ceil(p × n) counting from 1. Report individual trial percentiles and ranges, never average percentiles. An empty sample is unavailable.
+
+Use structured lifecycle logs with timestamp, event, match UUID, phase, tick and reason where applicable. No raw messages, tokens, invite codes or high-cardinality metric labels. Keep metrics private even during LAN play. Use nonblocking or low-volume logging. [Research notes](RESEARCH.md#engineering-evidence-and-its-limits) explain timing and workload bias.
+
+## Results register
+
+**No results yet.** P5 creates a dated report under `docs/benchmarks/` and links it here. Preserve sanitized machine-readable samples or their location and checksum, plus the commands that turn them into tables.
+
+- Record revision and dirty state, date, CPU model and core count, RAM, OS and WSL limits, Python and package versions, browser where relevant, transport settings, workers, log level, storage state, driver host and network.
+- Include exact setup and trial commands, seeds, warmup, windows, actual concurrency over time, sample counts, percentiles, throughput, CPU and memory, recovery outcomes, correctness failures and excluded samples with reasons.
+- Separate goals from observations. State the highest **tested** tier meeting the criteria and the first missed tier if observed. A passing highest tier establishes no maximum. Name the next experiment and any inconclusive comparisons.

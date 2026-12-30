@@ -1,0 +1,61 @@
+# ArenaNet
+
+**Phase 0** covers a local FastAPI server and its health check. Gameplay and performance measurements come in later phases.
+
+ArenaNet is a backend portfolio project for two real players. In **Grid Duel**, players steer moving markers that leave trails. A server decides each move and sends both players the same board. The most instructive moment is a tie. Two players can enter the same square in the same step, and the server has to choose a result without favoring whichever browser sent first.
+
+## Run locally
+
+Start in the project root, the folder containing `pyproject.toml`. For a fresh copy, use `git clone https://github.com/LakshayRathore18/ArenaNet.git ArenaNet`, then `cd ArenaNet`. If you already have the folder, skip cloning. You need Python 3.12 with venv and pip. Installation needs package access. The server runs offline.
+
+**Windows PowerShell** (tested). Use a fresh shell for these commands. If `python --version` is outside 3.12, use the full path to a 3.12 interpreter for the first command, for example `& "C:\path\to\python.exe" -m venv .venv`.
+
+```powershell
+python -m venv .venv
+$env:Path = "$PWD\.venv\Scripts;$env:Path"
+python -c "import sys; print(sys.version, sys.executable)"
+python -m pip install -r requirements.txt
+```
+
+**WSL2 Ubuntu** (untested). Use a separate Linux environment. A Windows virtual environment cannot be reused in WSL.
+
+```bash
+python3.12 -m venv .venv-wsl
+source .venv-wsl/bin/activate
+python -m pip install -r requirements.txt
+```
+
+On later visits, repeat just the PowerShell PATH line or the WSL activation line. Run these checks and start one local worker in that shell.
+
+```text
+python -m pip check
+python -m pytest -q
+python -m ruff check .
+python -m ruff format --check .
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
+```
+
+In a second shell, run `curl.exe -i http://127.0.0.1:8000/healthz` on Windows or `curl -i http://127.0.0.1:8000/healthz` on Linux. Expect HTTP 200 and `{"status":"ok"}`. You can also [open the health check](http://127.0.0.1:8000/healthz) in a browser. The root path returns 404 until the lobby exists. Press Ctrl+C in the server shell to stop.
+
+If port 8000 is busy, choose another free port for both the launch command and the probe. If imports fail, check that `python -m pip --version` points inside your environment, rerun the pinned install and try `python -c "import uvicorn, websockets"`. The direct dependencies live in `pyproject.toml`. When changing them, refresh the pins in `requirements.txt`, preserve the platform markers and verify a fresh install.
+
+## Project plan
+
+| Decision | Recommendation |
+|---|---|
+| What to build | A two-player browser game with invite codes and one short round per room |
+| Where to start | Python 3.12, FastAPI, one Uvicorn worker, WebSockets, plain JavaScript and Canvas |
+| Where to stop | Deliver real play first. Add reconnect, failure testing and a repeatable local benchmark before interviews. |
+| What can wait | Optional PostgreSQL results, then only evidence-driven changes. No mandatory hosting, C++ service, Redis, broker or GPU. |
+| Main limit | A restart ends active rooms. Recovery covers a dropped connection while the server remains alive. |
+
+1. Read the [short walkthrough and scope](PROJECT_OVERVIEW.md).
+2. Inspect the [five source reviews](docs/RESEARCH.md), [system diagrams and protocol](ARCHITECTURE.md) and [seven decision records](docs/adr/README.md).
+3. Review the [phase plan](docs/ROADMAP.md) beside the [task tracker](TODO.md). P3 is the first two-human milestone. P7 is the interview-ready release.
+4. Check the [test and benchmark plan](docs/TESTING.md) and [interview rehearsal](docs/INTERVIEW.md).
+
+## Continue with another model
+
+[Agent instructions](AGENTS.md) · [Current handoff](docs/HANDOFF.md) · [Task status](TODO.md)
+
+Give the next model a phase or task ID. Have it read the handoff, verify the prerequisites, document each change and update the tracker before stopping.

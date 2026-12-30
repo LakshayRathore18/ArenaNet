@@ -1,0 +1,40 @@
+# Interview rehearsal
+
+These are design notes. Switch to past tense only for work backed by a test, human run or measurement.
+
+## Opening
+
+“My other projects cover an AI application and an OCR research pipeline. I wanted a project where I could explain what happens between a keypress on one laptop and a visible change on another. A tiny two-player arena gives me a concrete way to study ordering, latency and recovery.”
+
+## Four-minute demo after implementation
+
+| Time | What to show | Point to explain |
+|---|---|---|
+| 0:00–0:45 | Start the documented one-worker command. Show health and invite a second person from another device. | HTTP serves the page. The socket binds a private player seat. The invite finds a room. |
+| 0:45–1:30 | Both steer. Compare the final tick and result. Open the contested-cell fixture. | Both destinations are computed against the old board. Iterating A first cannot give A priority. |
+| 1:30–2:15 | Create a new room. Reload during play. Show the pause and same seat continuing. | Detection, grace period, complete snapshot and obsolete socket cleanup are distinct concerns. |
+| 2:15–3:00 | Show a healthy second room during a delayed send test. Explain what a process restart loses. | Independent room ownership and bounded writers limit the effect of slow peers. All rooms still share one CPU scheduling loop. |
+| 3:00–4:00 | Show one dated benchmark, a failure trace and a limitation. If P6 exists, show the final SQL row. | Explain the workload, missing samples, resource costs and what would justify the next change. |
+
+Rehearse in advance on the same private network. Keep a labeled recording of a real two-person run if available. If the network fails, disclose the fallback and show the deterministic fixture and recorded evidence. Never count a bot as a human opponent.
+
+## Questions to answer from the design
+
+- **What does “synchronized” mean?** Both clients that receive a given match and revision see identical public state. They can draw it at different times. Revisions advance on a pause even when the game tick stands still.
+- **What if both players turn at once?** The room consumes the latest eligible direction for each seat at a deadline. Two turns processed across the boundary can apply on different ticks. The server cannot know that two physical keypresses were simultaneous.
+- **Why can steering feel delayed on localhost?** An input just after a tick can wait nearly 100 ms before the next step, plus scheduling, transport and rendering. A socket ping omits most of that path. Compare exact acknowledgements and browser draw samples.
+- **How can an old socket disconnect a new one?** Suppose connection 4 resumes as 5. The cleanup for 4 runs late. If it clears the seat by ID alone, 5 loses control. Check the generation on both input and cleanup. Demonstrate the regression test.
+- **How does the game fail?** A detected loss pauses a live room within its budget. Expiry awards a forfeit or abandonment. Restart discards memory. An optional committed result can survive while the board cannot.
+- **Why FastAPI over C++?** Trace a single Python turn and explain the integration cost saved. Show the measured share of time in simulation before proposing a different runtime. See [runtime decision](adr/002-runtime.md).
+- **What breaks with more workers?** A join or resume can reach the wrong registry. Route a whole room to one owner and define what happens when that owner disappears. See [scaling decision](adr/007-scale.md).
+- **How many players does it support?** Give only measured tiers, achieved active pairs, duration, hardware, p95, failure counts and limitations. A local pair driver cannot establish internet capacity or active users.
+
+## Engineering journal
+
+For each important issue, add a short entry with date and task, observed symptom, smallest reproduction, explanation, alternatives, selected fix, regression test or run link, before/after evidence and remaining limitation. Distinguish a design exercise from a bug actually seen. If no optimization was justified, explain why the baseline was sufficient.
+
+### 2026-12-30 · P0 · When is the server ready?
+
+Importing `app.main` constructs the FastAPI application. Uvicorn then sends ASGI lifespan events. Startup runs the code before `yield`, which enables readiness. Shutdown resumes execution and the `finally` block clears it. Using `with TestClient(app)` exercises both events. A request through the test client before entering the context returned 503. Inside the context it returned 200, and the readiness flag was false after exit. A live server normally waits for startup before serving traffic.
+
+The flag belongs to one application instance. Each Uvicorn worker is a separate process with its own memory. When rooms exist, another worker would have its own registry and could miss a room created by the first. The [one-worker choice](adr/002-runtime.md) keeps ownership simple. Readiness alone says nothing about gameplay correctness or capacity. See [verification evidence](HANDOFF.md#implementation-evidence).
