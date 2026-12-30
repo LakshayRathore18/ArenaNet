@@ -1,12 +1,12 @@
 # ArenaNet | Project overview
 
-Two browsers can create, join and play a full match through the local server. The page renders complete snapshots from the WebSocket connection. A match also runs directly in Python for rules testing. The human playtest, reconnect and measurements are still ahead. [Play instructions](README.md#play-in-the-browser) · [Task tracker](TODO.md)
+Two browsers can create, join and play a full match through the local server. The page renders complete snapshots from the WebSocket connection and can recover its seat after a refresh during play. A match also runs directly in Python for rules testing. The human playtest and measurements are still ahead. [Play instructions](README.md#play-in-the-browser) · [Task tracker](TODO.md)
 
 ## What you will show
 
 Open the application on two laptops. One person creates a private Grid Duel room and reads out the invite code. The other joins. After a countdown each player steers a moving marker, leaving a permanent trail. Stay alive longer than your opponent. If both enter the same empty square, both crash and the game ends in a draw.
 
-That one collision is the interview demo in miniature. Each browser can see a different instant of the match. Neither gets to decide who won. One server takes both turns, checks both moves against the same board, and sends one verdict to both screens. A second room can be playing independently. Later, refresh one screen mid-round to demonstrate recovery.
+Each browser can see a different instant of the match. One server takes both turns, checks both moves against the same board, and sends one verdict to both screens. A second room can be playing independently. Refresh one screen mid-round to demonstrate recovery.
 
 FocusTube and Devanagari Multi-OCR already demonstrate application and ML work. ArenaNet gives you a concrete way to discuss ordering, timing, network failures and capacity under load. Every visible feature should make one of these engineering questions easier to explore.
 

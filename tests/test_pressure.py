@@ -1,0 +1,153 @@
+import asyncio
+import json
+
+import pytest
+from starlette.websockets import WebSocket
+
+from app import gateway
+from app.protocol import Turn
+from app.registry import Registry
+from app.room import COMMAND_CAPACITY, Accepted, Outbox, Room
+
+ORIGIN = "http://127.0.0.1:8000"
+TURN = Turn(v=1, type="turn", seq=1, dir="E")
+
+
+class LocalSocket:
+    def __init__(self):
+        self.incoming = asyncio.Queue()
+        self.outgoing = asyncio.Queue()
+        self.block_snapshots = False
+        self.blocked = asyncio.Event()
+        self.socket = WebSocket(
+            {"type": "websocket", "headers": [(b"origin", ORIGIN.encode())]},
+            self.incoming.get,
+            self._send,
+        )
+        self.incoming.put_nowait({"type": "websocket.connect"})
+
+    async def _send(self, message):
+        if (
+            self.block_snapshots
+            and message["type"] == "websocket.send"
+            and json.loads(message["text"])["type"] == "snapshot"
+        ):
+            self.blocked.set()
+            await asyncio.Future()
+        self.outgoing.put_nowait(message)
+
+    def send(self, text):
+        self.incoming.put_nowait({"type": "websocket.receive", "text": text})
+
+    def disconnect(self):
+        self.incoming.put_nowait({"type": "websocket.disconnect", "code": 1000})
+
+    async def receive(self):
+        return await asyncio.wait_for(self.outgoing.get(), 2)
+
+
+async def read(peer):
+    return json.loads(await asyncio.wait_for(peer.receive(), 2))
+
+
+@pytest.mark.asyncio
+async def test_blocked_sender_cannot_fill_outbox_or_stall_another_room(monkeypatch):
+    monkeypatch.setattr(gateway, "SEND_SECONDS", 1.0)
+    now = 0.0
+    registry = Registry(clock=lambda: now)
+    handler = gateway.Gateway(registry, frozenset({ORIGIN}))
+    slow = LocalSocket()
+    task = asyncio.create_task(handler.handle(slow.socket))
+    try:
+        slow.send('{"v":1,"type":"create"}')
+        assert (await slow.receive())["type"] == "websocket.accept"
+        created = json.loads((await slow.receive())["text"])
+        assert json.loads((await slow.receive())["text"])["phase"] == "WAITING"
+        match = registry.find(created["code"])
+        a = match.seats["A"].connection
+        b = Outbox()
+        slow.block_snapshots = True
+        assert isinstance(await match.admit(b), Accepted)
+        await asyncio.wait_for(slow.blocked.wait(), 2)
+
+        c, d = Outbox(), Outbox()
+        healthy = registry.create(c)
+        assert isinstance(await healthy.admit(d), Accepted)
+        assert (await read(d))["phase"] == "COUNTDOWN"
+        assert (await read(b))["phase"] == "COUNTDOWN"
+        now = match.deadline
+        for tick in range(5):
+            assert match.turn(b, TURN) and healthy.turn(c, TURN)
+            assert (await read(b))["tick"] == (await read(d))["tick"] == tick
+            assert a._latest.qsize() == 1
+            now = match.deadline
+
+        assert (await slow.receive())["code"] == 1013
+        await asyncio.wait_for(task, 2)
+        paused = await read(b)
+        assert paused["phase"] == "PAUSED" and paused["tick"] == 5
+        assert healthy.turn(c, TURN)
+        assert (await read(d))["tick"] == 5
+    finally:
+        await registry.shutdown()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+    assert handler.open_sockets == 0 and not registry.rooms and not registry._tasks
+    assert not {"ws-writer", "ws-reader"} & {t.get_name() for t in asyncio.all_tasks()}
+
+
+@pytest.mark.asyncio
+async def test_full_room_rejects_admission_and_turn_at_the_bound():
+    a = Outbox()
+    room = Room("match", "ABCD2345", a, clock=lambda: 0.0)
+    for _ in range(COMMAND_CAPACITY):
+        assert room.turn(a, TURN)
+    assert await room.admit(Outbox()) == "busy"
+    local = LocalSocket()
+    await local.socket.accept()
+    local.send('{"v":1,"type":"turn","seq":1,"dir":"E"}')
+    with pytest.raises(gateway.Rejected) as exc:
+        await asyncio.wait_for(gateway._read(local.socket, room, a), 2)
+    assert exc.value.reason == "busy" and exc.value.close_code == 1013
+    assert room.commands.qsize() == COMMAND_CAPACITY
+    room.close()
+    assert room.commands.empty()
+
+
+@pytest.mark.asyncio
+async def test_malformed_flood_cancelled_handshake_and_active_shutdown():
+    registry = Registry()
+    handler = gateway.Gateway(registry, frozenset({ORIGIN}))
+    malformed, idle, active, other = (LocalSocket() for _ in range(4))
+    sockets = (malformed, idle, active, other)
+    tasks = [asyncio.create_task(handler.handle(local.socket)) for local in sockets]
+    try:
+        for local in sockets:
+            assert (await local.receive())["type"] == "websocket.accept"
+        for _ in range(64):
+            malformed.send('{"v":1,"type":"turn","seq":true,"dir":"E"}')
+        assert json.loads((await malformed.receive())["text"])["reason"] == "invalid"
+        assert (await malformed.receive())["code"] == 1008
+        await asyncio.wait_for(tasks[0], 2)
+        assert malformed.incoming.qsize() == 63 and not registry.rooms
+
+        tasks[1].cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await tasks[1]
+        assert handler.open_sockets == 2 and not registry.rooms
+
+        active.send('{"v":1,"type":"create"}')
+        created = json.loads((await active.receive())["text"])
+        assert json.loads((await active.receive())["text"])["phase"] == "WAITING"
+        other.send(json.dumps({"v": 1, "type": "join", "code": created["code"]}))
+        assert json.loads((await other.receive())["text"])["type"] == "welcome"
+        active.disconnect()
+        await asyncio.wait_for(registry.shutdown(), 2)
+        await asyncio.wait_for(asyncio.gather(*tasks[2:]), 2)
+    finally:
+        await registry.shutdown()
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+    assert handler.open_sockets == 0 and not registry.rooms and not registry._tasks
+    assert not {"ws-writer", "ws-reader"} & {t.get_name() for t in asyncio.all_tasks()}

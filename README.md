@@ -1,6 +1,6 @@
 # ArenaNet
 
-Grid Duel is playable in a browser. Create or join a room, steer with the keyboard and see the result decided by the server. The two-person LAN playtest is pending. [Progress tracker](TODO.md)
+Grid Duel is playable in a browser. Create or join a room, steer with the keyboard and refresh to recover your seat in an active round. The two-person LAN playtest is pending. [Progress tracker](TODO.md)
 
 ArenaNet is a backend portfolio project for two real players. In **Grid Duel**, players steer moving markers that leave trails. A server decides each move and sends both players the same board. The most instructive moment is a tie. Two players can enter the same square in the same step, and the server has to choose a result without favoring whichever browser sent first.
 
@@ -32,7 +32,7 @@ python -m pip check
 python -m pytest -q
 python -m ruff check .
 python -m ruff format --check .
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --ws websockets --ws-max-size 512 --ws-max-queue 16
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --ws websockets --ws-max-size 512 --ws-max-queue 16 --ws-ping-interval 5 --ws-ping-timeout 5
 ```
 
 Open the [Grid Duel lobby](http://127.0.0.1:8000/) or check [server readiness](http://127.0.0.1:8000/healthz). The health endpoint returns HTTP 200 and `{"status":"ok"}` while the server is ready. Press Ctrl+C in the server shell to stop.
@@ -45,13 +45,14 @@ If imports fail, check that `python -m pip --version` points inside your environ
 
 1. Open the [local lobby](http://127.0.0.1:8000/) in two browser contexts. Select **Create room** in the first and **Join room** with the invite code in the second.
 2. After the countdown, steer with the arrow keys or W, A, S, D. Both players should see the same final tick and outcome.
-3. Select **New game** to return to the lobby. Leaving or refreshing during a round forfeits the match.
+3. Refresh the same tab during countdown or play to recover your seat. When the server detects a disconnect, play pauses and the seat has up to 10 seconds to return. If the grace period expires with one player connected, that player wins by forfeit.
+4. Select **Leave room** or **New game** to return to the lobby and clear that tab's saved seat.
 
 For two people on separate devices with their own keyboards, use the [two-device guide](docs/TWO_DEVICE_DEMO.md).
 
 ## Try a networked match
 
-The integration tests start their own one-worker Uvicorn process on a free loopback port. They start two matches, steer both seats, compare the shared snapshots and wait for the 30-second retention period. They also verify transport rejection and server shutdown. Run them from the project root with the virtual environment active.
+The integration tests start their own one-worker Uvicorn process on a free loopback port. They start two matches, steer both seats, compare the shared snapshots and wait for the 30-second retention period. They also verify recovery, transport rejection and server shutdown. Run them from the project root with the virtual environment active.
 
 **PowerShell**
 

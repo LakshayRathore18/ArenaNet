@@ -32,6 +32,7 @@ const phases = {
   WAITING: ["Waiting for player B", "Share the invite code to start."],
   COUNTDOWN: ["Get ready", "Both players have joined."],
   RUNNING: ["Round in progress", ""],
+  PAUSED: ["Round paused", "Waiting for the disconnected player to return."],
   FINISHED: ["Round finished", ""],
 };
 
@@ -50,22 +51,51 @@ const errors = {
   rate_limited: "Too many turns were sent in one second. Start a new round.",
 };
 
+const sessionKey = "arenanet-seat";
+const retryDelaysMs = [0, 500, 1000, 2000, 4000];
+const staleRoom = "Your previous room is unavailable. Start or join a new room.";
 let socket = null;
 let welcome = null;
 let snapshot = null;
+let ready = false;
 let nextSequence = 1;
 let countdownTimer = null;
+let retryTimer = null;
+let retryIndex = 0;
+let credentials = loadCredentials();
+
+function loadCredentials() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(sessionKey));
+    if (typeof saved?.code === "string" && typeof saved.token === "string") {
+      return { code: saved.code, token: saved.token };
+    }
+  } catch {
+    // Play still works when browser storage is unavailable.
+  }
+  return null;
+}
+
+function saveCredentials(value) {
+  credentials = value;
+  try {
+    if (value) sessionStorage.setItem(sessionKey, JSON.stringify(value));
+    else sessionStorage.removeItem(sessionKey);
+  } catch {
+    // The current page can still recover using the in-memory credential.
+  }
+}
 
 function showError(container, message = "") {
   container.textContent = message;
   container.hidden = !message;
 }
 
-function lockLobby(locked) {
+function lockLobby(locked, status = "Connecting…") {
   create.disabled = locked;
   joinButton.disabled = locked;
   code.disabled = locked;
-  admissionStatus.textContent = locked ? "Connecting…" : "";
+  admissionStatus.textContent = locked ? status : "";
 }
 
 function send(connection, type, fields = {}) {
@@ -73,9 +103,11 @@ function send(connection, type, fields = {}) {
 }
 
 function showWelcome(frame) {
+  if (welcome?.match_id !== frame.match_id) drawBoard(null);
   welcome = { match_id: frame.match_id, seat: frame.seat };
+  snapshot = null;
   nextSequence = frame.ack + 1;
-  drawBoard(null);
+  saveCredentials({ code: frame.code, token: frame.token });
   lobby.hidden = true;
   match.hidden = false;
   seat.textContent = `You are player ${frame.seat}`;
@@ -121,10 +153,41 @@ function showSnapshot(frame) {
     leave.textContent = frame.phase === "FINISHED" ? "New game" : "Leave room";
   }
   snapshot = frame;
+  if (!ready) {
+    ready = true;
+    retryIndex = 0;
+    showError(matchError);
+  }
   tick.value = frame.tick;
   drawBoard(frame);
   stopCountdown();
   if (frame.phase === "COUNTDOWN") showCountdown(frame.remaining_ms);
+}
+
+function stopRecovery(message) {
+  saveCredentials(null);
+  lockLobby(false);
+  if (welcome) {
+    leave.textContent = "New game";
+    if (snapshot?.phase !== "FINISHED") phase.textContent = "Connection closed";
+  }
+  showError(welcome ? matchError : admissionError, message);
+}
+
+function reconnect() {
+  if (retryIndex === retryDelaysMs.length) {
+    stopRecovery("Could not reconnect. Start or join a new room.");
+    return;
+  }
+  lockLobby(true, "Reconnecting…");
+  if (welcome) {
+    phase.textContent = "Reconnecting";
+    showError(matchError, "Connection lost. Trying to restore your seat.");
+  }
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    if (credentials) enter("resume", credentials);
+  }, retryDelaysMs[retryIndex++]);
 }
 
 function enter(type, fields) {
@@ -134,8 +197,11 @@ function enter(type, fields) {
   url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
   const connection = new WebSocket(url);
   socket = connection;
-  lockLobby(true);
-  showError(admissionError);
+  ready = false;
+  const resuming = type === "resume";
+  let rejection;
+  lockLobby(true, resuming ? "Reconnecting…" : "Connecting…");
+  if (!resuming) showError(admissionError);
 
   connection.addEventListener("open", () => {
     if (socket === connection) send(connection, type, fields);
@@ -148,22 +214,30 @@ function enter(type, fields) {
     if (frame.type === "welcome") showWelcome(frame);
     if (frame.type === "snapshot") showSnapshot(frame);
     if (frame.type === "error") {
-      showError(welcome ? matchError : admissionError, errors[frame.reason] ?? "The server rejected the request.");
+      rejection = frame.reason;
+      if (!resuming || ready) {
+        showError(welcome ? matchError : admissionError, errors[rejection] ?? "The server rejected the request.");
+      }
     }
   });
-  connection.addEventListener("close", () => {
+  connection.addEventListener("close", (event) => {
     if (socket !== connection) return;
     socket = null;
+    ready = false;
     stopCountdown();
-    lockLobby(false);
-    if (welcome) {
-      leave.textContent = "New game";
-      inviteBox.hidden = true;
-      if (snapshot?.phase !== "FINISHED" && matchError.hidden) {
-        showError(matchError, "Connection closed. Start a new game to play again.");
-      }
-    } else if (admissionError.hidden) {
-      showError(admissionError, "Could not connect. Open the game from the server address and try again.");
+    if (welcome) inviteBox.hidden = true;
+    if (event.code === 4001) {
+      stopRecovery("Your seat was restored in another connection.");
+    } else if (resuming && (rejection === "unavailable" || rejection === "invalid")) {
+      stopRecovery(staleRoom);
+    } else if (rejection && rejection !== "busy") {
+      stopRecovery(errors[rejection] ?? "The server rejected the request.");
+    } else if (credentials && event.code === 1000) {
+      stopRecovery(snapshot?.phase === "FINISHED" ? "" : staleRoom);
+    } else if (credentials) {
+      reconnect();
+    } else {
+      stopRecovery(errors[rejection] ?? "Could not connect. Open the game from the server address and try again.");
     }
   });
 }
@@ -189,7 +263,7 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   event.preventDefault();
-  if (event.repeat || snapshot?.phase !== "RUNNING" || socket.readyState !== WebSocket.OPEN) return;
+  if (event.repeat || !ready || snapshot?.phase !== "RUNNING" || socket.readyState !== WebSocket.OPEN) return;
   send(socket, "turn", { seq: nextSequence++, dir: direction });
 });
 
@@ -210,6 +284,11 @@ leave.addEventListener("click", () => {
   const previous = socket;
   socket = null;
   previous?.close();
+  clearTimeout(retryTimer);
+  retryTimer = null;
+  retryIndex = 0;
+  ready = false;
+  saveCredentials(null);
   welcome = null;
   snapshot = null;
   nextSequence = 1;
@@ -228,3 +307,5 @@ leave.addEventListener("click", () => {
   lockLobby(false);
   create.focus();
 });
+
+if (credentials) reconnect();

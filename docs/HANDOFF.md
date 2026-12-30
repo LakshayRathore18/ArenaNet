@@ -1,11 +1,11 @@
 # Session handoff
 
-**Current checkpoint · Browser demo verified on loopback. Two-person playtest pending.**
+**Current checkpoint · Phase 4 recovery verified on loopback. Two-person playtest pending.**
 
-- The owner authorized Phase 3 on 2026-12-30. The browser lobby, board, keyboard steering and rematch are available. The [tracker](../TODO.md) owns task status. Reconnect and elective storage remain future work.
+- The owner authorized Phase 4 on 2026-12-30. The browser can restore an active seat after refresh, and the server bounds pause time and isolates slow connections. The [tracker](../TODO.md) owns task status. Elective storage is undecided.
 - The Windows `.venv` is ready. The test servers have stopped. Use the [startup instructions](../README.md#run-locally). Playwright is separate under `tests/browser/`.
 - P3.4 needs two people playing on independently focused browsers. Follow the [two-device guide](TWO_DEVICE_DEMO.md) and add the human run receipt below. The automated tests supply browser and protocol evidence.
-- When authorized, **P4.1** can start while the human run is being scheduled, per the [roadmap](ROADMAP.md#p3--human-playable-milestone). Start with the [session lifecycle](../ARCHITECTURE.md#session-lifecycle) and the room tests. P3.4 is required for final signoff.
+- Next is **P5.1** when authorized. Start with the [measurement contract](TESTING.md#p5-measurement-contract). The [roadmap](ROADMAP.md#p3--human-playable-milestone) allows measurement work while the human run is being scheduled. P3.4 is required for final signoff.
 
 ## Minimum context for the next session
 
@@ -25,6 +25,17 @@ Replace the current checkpoint with the latest verified state. Append compact ev
 | Next action | One eligible task ID, prerequisite and first file to read |
 
 ## Implementation evidence
+
+### 2026-12-30 · Phase 4 · Recovery · based on 43abe70
+
+- P4.4 added [pressure tests](../tests/test_pressure.py) for blocked sends, command saturation, a malformed flood, cancelled admission and shutdown. The slow socket held one snapshot in flight and one pending while the healthy room advanced. Closed rooms, socket handlers and reader and writer tasks returned to idle. The [live tests](../tests/test_live.py) verified that a silent receiver triggered transport heartbeat closure and that the room granted a fresh grace period before successful resume.
+- Phase gate on Windows used Python 3.12.13, Node 22.13.1, Playwright 1.66.1 and Edge 159.0.4402.78. `python -m pytest -q` passed 92 cases with four opt-in skips. With `ARENA_RUN_LIVE=1`, `python -m pytest -q --tb=short` passed all 96 Python cases. With `ARENA_BROWSER_CHANNEL=msedge` and `ARENA_BROWSER_URL` pointing to the loopback live-test launcher, `npm.cmd --prefix tests/browser test` passed eight cases, including replacement without a retry from the old tab. `python -m pip check`, `python -m ruff check .`, `python -m ruff format --check .` and the local Markdown link check passed. The initial TestClient teardown cancellation did not recur in the phase checks or twelve focused reruns. Updated [testing](TESTING.md) and [interview notes](INTERVIEW.md). Human LAN play and performance measurements remain unverified. Next eligible engineering task is P5.1.
+
+- P4.3 added tab-scoped credentials, reconnect with bounded retries and visible pause, reconnect and stale-room feedback in `web/app.js`. All seven tests passed with `ARENA_BROWSER_CHANNEL=msedge` and `node --test tests/browser/browser.test.js` against the loopback live-test launcher. Edge exited inside the sandbox before any cases ran. The suite passed with local browser launch outside the sandbox. A separate Playwright check stopped Uvicorn during a live round and restarted it on the same port. Both tabs cleared their stale seats after rejection and a new room opened. Updated the setup, session contract, demo guide, overview and ADR 005. Next is P4.4, overload and cleanup.
+
+- P4.2 added strict `resume` frames and room-owner admission for valid credentials. The fresh outbox acts as the seat generation, so delayed commands holding an old outbox cannot affect the new binding. Replacement closes the old WebSocket with 4001. New connections receive a private welcome with the consumed sequence, then a full snapshot. `python -m pytest -q tests/test_room.py tests/test_registry.py tests/test_protocol.py tests/test_gateway.py --tb=short` passed 58 cases. With `ARENA_RUN_LIVE=1`, `python -m pytest -q tests/test_live.py -k resume --tb=short` passed the loopback resume and replacement case. Ruff lint passed. Next is P4.3, browser refresh and retry.
+
+- P4.1 added room pause, individual 10 s grace deadlines, a 30 s cumulative pause budget, expiry precedence and terminal abandonment. Updated the run commands and live harness to use 5 s WebSocket ping interval and timeout. `python -m pytest -q tests/test_room.py tests/test_gateway.py --tb=short` passed 16 cases. Ruff lint passed. The initial baseline encountered a WebSocket TestClient teardown cancellation. The focused rerun passed. Next is P4.2, wiring seat resume through admission.
 
 ### 2026-12-30 · Phase 3 · Browser demo · based on c20e9fe
 

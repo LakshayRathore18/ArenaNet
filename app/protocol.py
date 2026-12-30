@@ -13,9 +13,10 @@ VERSION = 1
 MAX_MESSAGE_BYTES = 512
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_LENGTH = 8
+TOKEN_LENGTH = 43  # token_urlsafe(32) without padding
 MAX_SEQUENCE = 2_147_483_647
 
-type Phase = Literal["WAITING", "COUNTDOWN", "RUNNING", "FINISHED"]
+type Phase = Literal["WAITING", "COUNTDOWN", "RUNNING", "PAUSED", "FINISHED"]
 type ErrorReason = Literal["invalid", "unavailable", "full", "busy", "rate_limited"]
 
 
@@ -33,13 +34,21 @@ class Join(ClientFrame):
     code: str = Field(pattern=rf"^[{CODE_ALPHABET}]{{{CODE_LENGTH}}}$")
 
 
+class Resume(ClientFrame):
+    type: Literal["resume"]
+    code: str = Field(pattern=rf"^[{CODE_ALPHABET}]{{{CODE_LENGTH}}}$")
+    token: str = Field(pattern=rf"^[A-Za-z0-9_-]{{{TOKEN_LENGTH}}}$")
+
+
 class Turn(ClientFrame):
     type: Literal["turn"]
     seq: int = Field(ge=1, le=MAX_SEQUENCE)
     dir: Direction
 
 
-FRAME = TypeAdapter(Annotated[Create | Join | Turn, Field(discriminator="type")])
+type Request = Create | Join | Resume | Turn
+
+FRAME = TypeAdapter(Annotated[Request, Field(discriminator="type")])
 
 
 class FrameError(Exception):
@@ -48,7 +57,7 @@ class FrameError(Exception):
         self.close_code = close_code
 
 
-def parse_frame(text: str | None) -> Create | Join | Turn:
+def parse_frame(text: str | None) -> Request:
     if text is None:
         raise FrameError()
     try:
@@ -84,7 +93,7 @@ class SeatStatus:
 @dataclass(frozen=True)
 class MatchOutcome:
     winner: Seat | None
-    reason: Literal["collision", "limit", "forfeit"]
+    reason: Literal["collision", "limit", "forfeit", "abandoned"]
 
 
 def _player(player: Player, status: SeatStatus) -> dict[str, object]:

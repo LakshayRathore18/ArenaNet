@@ -11,7 +11,7 @@ Use two people, two devices with keyboards and a trusted private network. Both b
    $arenaLanIp = Read-Host 'Host LAN IPv4 address'
    $arenaOrigin = "http://${arenaLanIp}:8000"
    $env:ARENA_ALLOWED_ORIGINS = $arenaOrigin
-   python -m uvicorn app.main:app --host $arenaLanIp --port 8000 --workers 1 --ws websockets --ws-max-size 512 --ws-max-queue 16
+   python -m uvicorn app.main:app --host $arenaLanIp --port 8000 --workers 1 --ws websockets --ws-max-size 512 --ws-max-queue 16 --ws-ping-interval 5 --ws-ping-timeout 5
    ```
 
 3. On both devices open the same address shown by Uvicorn, including port 8000. To isolate a network problem, try `/healthz` first and look for `{"status":"ok"}`. Return to `/` and create or join a room to verify the WebSocket.
@@ -31,7 +31,7 @@ Windows native Python is the simplest option if WSL uses its default NAT network
 1. Player A selects **Create room**. Share the invite code with player B. If the browser cannot copy from plain HTTP on the LAN, the button selects the code for manual copying.
 2. Player B opens the same address, enters the code and selects **Join room**. Both pages should show the countdown and their own seat.
 3. Have each person steer at least once using the arrow keys or W, A, S, D. Both players should see the turns. Compare the final tick, winner or draw, and reason. Click **New game** and repeat with the opposite player creating the room.
-4. Try leaving during a round. The player who stays should see a forfeit and be able to start a fresh room. Refreshing during a round also forfeits in Phase 3.
+4. Refresh one tab during countdown or play. The same seat should return to the same room. Then try leaving during a round. The player who stays should see the board pause and receive a forfeit when the grace period expires. They can then start a fresh room.
 5. Add a short receipt to the [handoff](HANDOFF.md) with the date, commit, device and browser versions, both steering actions, final tick, result and rematch outcome. Use seat labels and omit IP addresses and invite codes.
 
 If the page loads but creating or joining fails, check that the address bar, including host and port, matches `ARENA_ALLOWED_ORIGINS` exactly. A page served over HTTPS uses a secure WebSocket at the same address. Keep plain HTTP and WebSocket traffic inside a trusted test LAN.

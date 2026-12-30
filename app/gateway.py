@@ -6,7 +6,17 @@ from time import monotonic
 from fastapi import WebSocket, WebSocketDisconnect
 from starlette.websockets import WebSocketState
 
-from app.protocol import Create, ErrorReason, FrameError, Join, Turn, error, parse_frame
+from app.protocol import (
+    Create,
+    ErrorReason,
+    FrameError,
+    Join,
+    Request,
+    Resume,
+    Turn,
+    error,
+    parse_frame,
+)
 from app.registry import Registry
 from app.room import Outbox, Room
 
@@ -14,6 +24,7 @@ CONNECTION_CAPACITY = 256
 HANDSHAKE_SECONDS = 5.0
 SEND_SECONDS = 2.0
 TURNS_PER_SECOND = 30
+REPLACED_CLOSE_CODE = 4001
 
 
 class Rejected(Exception):
@@ -23,7 +34,7 @@ class Rejected(Exception):
         self.close_code = close_code
 
 
-async def _receive(socket: WebSocket) -> Create | Join | Turn:
+async def _receive(socket: WebSocket) -> Request:
     message = await socket.receive()
     if message["type"] == "websocket.disconnect":
         raise WebSocketDisconnect(message["code"])
@@ -49,6 +60,8 @@ async def _read(socket: WebSocket, room: Room, peer: Outbox) -> None:
     turns = 0
     while True:
         frame = await _receive(socket)
+        if peer.replaced:
+            return
         if not isinstance(frame, Turn):
             raise Rejected("invalid")
         now = monotonic()
@@ -96,9 +109,10 @@ class Gateway:
 
         self.open_sockets += 1
         close_code = 1000
+        peer = Outbox()
         try:
             await socket.accept()
-            await self._play(socket)
+            await self._play(socket, peer)
         except Rejected as exc:
             close_code = exc.close_code
             try:
@@ -117,14 +131,15 @@ class Gateway:
                     == WebSocketState.CONNECTED
                 ):
                     async with asyncio.timeout(SEND_SECONDS):
-                        await socket.close(code=close_code)
+                        await socket.close(
+                            code=REPLACED_CLOSE_CODE if peer.replaced else close_code
+                        )
             except (TimeoutError, WebSocketDisconnect, OSError):
                 pass
             finally:
                 self.open_sockets -= 1
 
-    async def _play(self, socket: WebSocket) -> None:
-        peer = Outbox()
+    async def _play(self, socket: WebSocket, peer: Outbox) -> None:
         room = None
         try:
             try:
@@ -136,11 +151,12 @@ class Gateway:
                             raise Rejected(created, 1013)
                         room = created
                         accepted = room.created
-                    elif isinstance(frame, Join):
+                    elif isinstance(frame, (Join, Resume)):
                         room = self.registry.find(frame.code)
                         if room is None:
                             raise Rejected("unavailable")
-                        result = await room.join(peer)
+                        token = frame.token if isinstance(frame, Resume) else None
+                        result = await room.admit(peer, token=token)
                         if isinstance(result, str):
                             raise Rejected(result, 1013 if result == "busy" else 1008)
                         accepted = result

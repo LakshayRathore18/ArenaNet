@@ -28,7 +28,7 @@ async def test_two_joiners_race_for_exactly_one_seat(registry):
 
     async def compete(peer):
         await release.wait()
-        return await room.join(peer)
+        return await room.admit(peer)
 
     first = asyncio.create_task(compete(b))
     second = asyncio.create_task(compete(c))
@@ -55,7 +55,7 @@ async def test_cancelled_join_does_not_claim_b():
 
     async def request():
         started.set()
-        await room.join(b)
+        await room.admit(b)
 
     pending = asyncio.create_task(request())
     await started.wait()
@@ -65,7 +65,7 @@ async def test_cancelled_join_does_not_claim_b():
 
     owner = asyncio.create_task(room.run())
     try:
-        assert isinstance(await asyncio.wait_for(room.join(c), 1), Accepted)
+        assert isinstance(await asyncio.wait_for(room.admit(c), 1), Accepted)
         assert room.seats["B"].connection is c
     finally:
         owner.cancel()
@@ -106,7 +106,7 @@ async def test_expiry_and_stale_task_cannot_remove_replacement():
         assert registry.find("UNKNOWN2") is None
         assert registry.create(Outbox()) == "busy"  # Exhaust the bounded code retry.
         now = old.deadline
-        assert await asyncio.wait_for(old.join(Outbox()), 1) == "unavailable"
+        assert await asyncio.wait_for(old.admit(Outbox()), 1) == "unavailable"
         assert registry.find(old.code) is None
         assert old.code not in registry.rooms
         replacement = registry.create(Outbox())

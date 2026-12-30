@@ -43,7 +43,8 @@ with socket.socket() as listener:
 
     server = TestServer(uvicorn.Config(
         app, workers=1, ws="websockets", ws_max_size=512, ws_max_queue=16,
-        access_log=False, timeout_graceful_shutdown=2,
+        ws_ping_interval=5, ws_ping_timeout=5, access_log=False,
+        timeout_graceful_shutdown=2,
     ))
 
     def stop():
@@ -213,3 +214,68 @@ async def test_live_transport_rejection_and_active_shutdown(live_server):
         with pytest.raises(ConnectionClosed) as exc:
             await asyncio.wait_for(waiting.recv(), 3)
         assert exc.value.rcvd.code == 1012
+
+
+async def test_live_resume_restores_board_and_closes_replaced_socket(live_server):
+    url, origin, _ = live_server
+    async with AsyncExitStack() as stack:
+        a, b, fresh, latest = [
+            await stack.enter_async_context(connect(url, origin=origin, proxy=None))
+            for _ in range(4)
+        ]
+        await send(a, "create")
+        welcome = await receive(a)
+        fields = {key: welcome[key] for key in ("code", "token")}
+        await send(b, "join", code=fields["code"])
+        assert (await receive(b))["seat"] == "B"
+        await collect(b, "RUNNING")
+        await a.close()
+        paused = await collect(b, "PAUSED")
+        frozen = paused[max(paused)]
+        await send(fresh, "resume", **fields)
+        assert await receive(fresh) == welcome
+        restored = await receive(fresh)
+        assert restored["phase"] == "RUNNING"
+        assert restored["tick"] == frozen["tick"]
+        assert restored["occupied"] == frozen["occupied"]
+        await send(latest, "resume", **fields)
+        assert await receive(latest) == welcome
+        await asyncio.wait_for(fresh.wait_closed(), 3)
+        assert fresh.close_code == 4001
+        state = await receive(latest)
+        assert state["players"]["A"]["connected"] and state["phase"] == "RUNNING"
+
+
+async def test_live_heartbeat_starts_grace_for_a_silent_receiver(live_server):
+    url, origin, _ = live_server
+    async with connect(url, origin=origin, proxy=None, ping_interval=None) as a:
+        await send(a, "create")
+        created = await receive(a)
+        assert (await receive(a))["phase"] == "WAITING"
+        clock = asyncio.get_running_loop().time
+        silent_since = clock()
+        a.transport.pause_reading()
+        try:
+            # Let the first ping go unanswered while there is no board to advance.
+            await asyncio.sleep(7)
+            async with connect(url, origin=origin, proxy=None) as b:
+                await send(b, "join", code=created["code"])
+                assert (await receive(b))["seat"] == "B"
+                states = await collect(b, "PAUSED")
+                paused = states[max(states)]
+                assert 9 <= clock() - silent_since < 16
+                assert 9999 <= paused["remaining_ms"] <= 10001
+                assert not paused["players"]["A"]["connected"]
+                assert paused["outcome"] is None
+                async with connect(url, origin=origin, proxy=None) as restored:
+                    await send(
+                        restored, "resume", code=created["code"], token=created["token"]
+                    )
+                    assert await receive(restored) == created
+                    snapshot = await receive(restored)
+                    assert snapshot["players"]["A"]["connected"]
+                    assert snapshot["tick"] == paused["tick"]
+        finally:
+            a.transport.resume_reading()
+        await asyncio.wait_for(a.wait_closed(), 3)
+        assert a.close_code == 1011

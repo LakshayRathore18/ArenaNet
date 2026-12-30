@@ -57,15 +57,18 @@ stateDiagram-v2
   WAITING --> [*]: expiry or creator leaves
   COUNTDOWN --> RUNNING: 3 seconds
   RUNNING --> FINISHED: collision or limit
-  COUNTDOWN --> FINISHED: disconnect
-  RUNNING --> FINISHED: disconnect
+  COUNTDOWN --> PAUSED: disconnect
+  RUNNING --> PAUSED: disconnect
+  PAUSED --> COUNTDOWN: both connected, restore remaining time
+  PAUSED --> RUNNING: both connected, wait one tick
+  PAUSED --> FINISHED: grace or pause budget expires
   FINISHED --> [*]: retention ends
 ~~~
 
-- One invite, one match UUID, two fixed seats, no spectators. Waiting expires 120 s from creation. Before P4, disconnect in countdown or play immediately forfeits. At every stage, delete the waiting room on creator disconnect. Publish RUNNING at tick 0 after countdown. Schedule the first move 100 ms later.
-- In P4, detect disconnect on close, failed send or transport heartbeat timeout. Configure WebSocket ping interval and timeout at 5 s each. Grace begins at detection. Stop movement, clear both pending turns and record the interrupted phase. Each absent seat has 10 s from its own detection. A second disconnect never extends the first deadline. Cap cumulative wall time spent paused at 30 s per room.
+- One invite, one match UUID, two fixed seats, no spectators. Waiting expires 120 s from creation. Delete the waiting room on creator disconnect. Publish RUNNING at tick 0 after countdown. Schedule the first move 100 ms later.
+- Detect disconnect on close, failed send or transport heartbeat timeout. Configure WebSocket ping interval and timeout at 5 s each. Grace begins when the room owner processes the disconnect. Stop movement, clear both pending turns and record the interrupted phase. Each absent seat has 10 s from its own disconnect. A second disconnect never extends the first deadline. Cap cumulative wall time spent paused at 30 s per room.
 - When both return, restore remaining countdown time or schedule the next running tick 100 ms ahead. Time spent paused adds no moves. At earliest applicable expiry, the only present player wins by forfeit. With neither present record abandoned. Process expiry before commands at an exact deadline.
-- Finish once, publish final state and retain the room for 30 s. Remaining sockets keep access to the final state. P4 adds resume during retention. Ignore further turns and reject joins. Release sockets, tasks, tokens and mapping on expiry. New game creates a fresh room. During graceful shutdown Uvicorn closes sockets and the lifespan cancels and awaits room tasks. A crash loses live state and tokens. On unknown room clear stale credentials and offer a new game.
+- Finish once, publish final state and retain the room for 30 s. Remaining sockets and valid resumes get the final state. Ignore further turns and reject joins. Release sockets, tasks, tokens and mapping on expiry. New game creates a fresh room. During graceful shutdown Uvicorn closes sockets and the lifespan cancels and awaits room tasks. A crash loses live state and tokens. On unknown room clear stale credentials and offer a new game.
 
 ## Wire contract
 
@@ -75,13 +78,13 @@ One UTF-8 JSON object per text message on /ws. Require integer v=1 and string ty
 | --- | --- | --- |
 | Client first | create | None. Allocate A. |
 | Client first | join | code, eight uppercase unambiguous characters from ABCDEFGHJKLMNPQRSTUVWXYZ23456789. Claim B atomically if still waiting. |
-| Client first, P4 | resume | code, token. Bind current connection to its seat. |
+| Client first | resume | code, token. The token is a 43-character base64url string without padding. Bind current connection to its seat. |
 | Server first success | welcome | match_id UUID string, code, seat A or B, token, ack for this seat. Deliver privately before first snapshot. |
 | Client bound | turn | seq integer 1 through 2147483647, dir N/E/S/W. Only RUNNING. |
 | Server bound | snapshot | match_id, rev, phase, tick, remaining_ms, players, occupied, outcome as specified below. |
 | Server rejection | error | reason from invalid, unavailable, full, busy, rate_limited. Close failed admissions. Ignore stale, reversed and out-of-phase turns without ack advance. |
 
-Example input is `{"v":1,"type":"turn","seq":7,"dir":"N"}`. Generate codes with secrets.choice and separate seat credentials with secrets.token_urlsafe(32). Never include secrets in URLs, logs, public state or database. In Phase 4 the browser will store code and token in sessionStorage for the current tab. Possession permits replacement even if the previous socket looks alive. Increment seat generation, clear that seat's pending turn, close the previous socket with private code 4001 (replaced, no retry) and ignore messages and disconnects from stale generations. Keep the token stable until room deletion. A copied token can take over a seat.
+Example input is `{"v":1,"type":"turn","seq":7,"dir":"N"}`. Generate codes with secrets.choice and separate seat credentials with secrets.token_urlsafe(32). Never include secrets in URLs, logs, public state or database. Possession permits replacement even if the previous socket looks alive. Bind a fresh outbox as the new seat generation, clear that seat's pending turn, close the previous socket with private code 4001 and ignore messages and disconnects carrying old outboxes. Keep the token stable until room deletion. A copied token can take over a seat.
 
 - rev starts at 1 and increases per published state including membership changes. Broadcast identical immutable data to both seats. remaining_ms is null except during waiting, countdown, pause or retention, where it gives time until the next deadline at publication. Browsers can animate that timer locally without advancing the phase.
 - players is an object keyed by A and B. Unclaimed B is null. Each player has x, y, dir, connected, crashed and ack. occupied is the sorted list of blocked cell indices (y × 31 + x), including heads. Before B joins only A is present. outcome is null until terminal, then an object with winner A, B or null and reason collision, limit, forfeit or abandoned. A null winner on collision or limit means draw.
@@ -117,6 +120,8 @@ Use unavailable for unknown rooms or failed credentials, full for closed joins, 
 
 The browser derives `/ws` from the page address and chooses `ws` or `wss` to match the page. It sends turns only during RUNNING, suppresses key repeats and draws only newly accepted snapshots. The countdown animates locally from the last server update and waits for an explicit RUNNING snapshot before enabling movement. Heads use distinct shapes and colors. Trails use one color because occupied cells carry no player identity. Leaving closes the socket, resets local state and returns to the lobby. [Two-device setup](docs/TWO_DEVICE_DEMO.md)
 
+After welcome the browser stores the code and token in the tab's `sessionStorage`. On reload or unexpected loss it tries resume immediately, then after 0.5, 1, 2 and 4 s between attempts. It preserves the last board during reconnect and waits for fresh state before sending input. It stops retrying on explicit replacement, unavailable or invalid seat, room closure, user exit or budget exhaustion. Reloading a waiting room can lose the invite if the server processed the creator's disconnect first.
+
 ## Scheduling and pressure
 
 ~~~mermaid
@@ -137,11 +142,11 @@ sequenceDiagram
   R-->>B: same revision
 ~~~
 
-Use a bounded asyncio.Queue of 32 commands per room. The gateway submits join, turn and disconnect with the socket's outbox as its connection identity. P4 adds resume and generation checks. The room loop waits for a command with a timeout to the next monotonic deadline. It checks deadlines before each command, including under continuous traffic. Turns processed after the boundary apply to the next step. Each seat keeps its latest eligible turn. The owner does all of this without awaiting network or database operations. On queue overflow the gateway rejects admission or closes the offending input stream. Disconnect waits for queue space or room termination outside the owner. Cancelled admissions are skipped, and failed welcomes follow the normal disconnect rules.
+Use a bounded asyncio.Queue of 32 commands per room. The gateway submits join, resume, turn and disconnect with the socket's outbox as its connection identity. The room loop waits for a command with a timeout to the next monotonic deadline. It checks deadlines before each command, including under continuous traffic. Turns processed after the boundary apply to the next step. Each seat keeps its latest eligible turn. The owner does all of this without awaiting network or database operations. On queue overflow the gateway rejects admission or closes the offending input stream. Disconnect waits for queue space or room termination outside the owner. Cancelled admissions are skipped, and failed welcomes follow the normal disconnect rules.
 
 Schedule steps from absolute deadlines spaced 100 ms apart. Advance one step when due. If the next deadline is already past, count an overrun and rebase to now + 100 ms. Avoid bursts of catch-up moves. Record lateness before rebasing.
 
-Publish a full snapshot on every transition and active tick. Serialize once. Give each connection a private welcome followed by a single replaceable pending snapshot and a dedicated sender. A terminal snapshot replaces older pending state and stays available until retention ends. Close a sender blocked for 2 s. A slow sender's disconnect can forfeit its own match in P2 or pause it in P4. Other rooms keep their own deadlines. Transport buffers still consume memory.
+Publish a full snapshot on every transition and active tick. Serialize once. Give each connection a private welcome followed by a single replaceable pending snapshot and a dedicated sender. A terminal snapshot replaces older pending state and stays available until retention ends. Close a sender blocked for 2 s. Its disconnect pauses an active match. Other rooms keep their own deadlines. Transport buffers still consume memory.
 
 Start with 100 rooms, 256 accepted sockets including those waiting for a first message, a 5 s admission timeout, a 512-byte inbound limit at transport and model boundaries, and 30 incoming turns per second per connection in a fixed monotonic window. Require exactly one listed Origin. Reject invalid origins or excess connections before upgrade with HTTP 403. On an accepted socket use 1008 for malformed input, 1009 for oversized messages and 1013 for overload. The transport can close an oversized message before any JSON error is sent. The supported [launch command](README.md#run-locally) selects Uvicorn's legacy WebSocket backend for its configurable receive queue. The limits bound local resources. Measured capacity is planned for P5.
 

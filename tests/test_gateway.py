@@ -76,7 +76,7 @@ def test_idle_handshake_uses_capacity_and_expires(client, monkeypatch):
         assert ws.receive_json()["type"] == "welcome"
 
 
-def test_private_welcome_precedes_state_and_excess_turns_forfeit(client, monkeypatch):
+def test_private_welcome_precedes_state_and_excess_turns_pause(client, monkeypatch):
     monkeypatch.setattr(gateway, "monotonic", lambda: 0.0)
     with client.websocket_connect("/ws", headers=ORIGIN) as a:
         a.send_json({"v": 1, "type": "create"})
@@ -97,8 +97,8 @@ def test_private_welcome_precedes_state_and_excess_turns_forfeit(client, monkeyp
             with pytest.raises(WebSocketDisconnect) as exc:
                 a.receive_text()
             assert exc.value.code == 1013
-            final = b.receive_json()
-            assert final["phase"] == "FINISHED"
-            assert final["outcome"] == {"winner": "B", "reason": "forfeit"}
+            paused = b.receive_json()
+            assert paused["phase"] == "PAUSED"
+            assert paused["outcome"] is None
 
     assert client.app.state.gateway.open_sockets == 0

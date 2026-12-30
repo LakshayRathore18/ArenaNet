@@ -127,6 +127,7 @@ test("the renderer ignores stale or foreign boards and never simulates movement"
       if (frame.type === "create") {
         socket.send(JSON.stringify({
           v: 1, type: "welcome", match_id: game.match_id, code: "ABCD2345", seat: "A", ack: 0,
+          token: "A".repeat(43),
         }));
         socket.send(JSON.stringify(game));
       } else if (frame.type === "turn") {
@@ -155,7 +156,7 @@ test("the renderer ignores stale or foreign boards and never simulates movement"
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
 });
 
-test("leaving forfeits the match and the next room resets state", { timeout: 20000 }, async (t) => {
+test("leaving pauses before forfeit and the next room resets state", { timeout: 25000 }, async (t) => {
   const host = await newPage(t);
   const guest = await newPage(t);
   const firstCode = await createRoom(host);
@@ -168,7 +169,12 @@ test("leaving forfeits the match and the next room resets state", { timeout: 200
   await guest.getByRole("heading", { name: "Round in progress" }).waitFor();
   await guest.waitForFunction(() => Number(document.querySelector("#tick").value) > 0);
   await host.getByRole("button", { name: "Leave room" }).click();
-  await guest.getByText("Player B wins · Forfeit").waitFor();
+  await guest.getByRole("heading", { name: "Round paused" }).waitFor();
+  const frozen = await tick(guest);
+  assert.ok(frozen > 0);
+  await guest.getByText("Player B wins · Forfeit").waitFor({ timeout: 12000 });
+  assert.equal(await tick(guest), frozen);
+  assert.equal(await host.evaluate(() => sessionStorage.getItem("arenanet-seat")), null);
   await createButton(host).waitFor();
   await guest.getByRole("button", { name: "New game" }).click();
 
@@ -176,4 +182,107 @@ test("leaving forfeits the match and the next room resets state", { timeout: 200
   assert.notEqual(secondCode, firstCode);
   assert.equal(await tick(guest), "0");
   await guest.getByText("You are player A").waitFor();
+});
+
+test("refresh restores the seat during countdown and play", { timeout: 20000 }, async (t) => {
+  const host = await newPage(t);
+  const guest = await newPage(t);
+  const guestBoard = watchBoard(guest);
+  const roomCode = await createRoom(host);
+  await joinRoom(guest, roomCode);
+
+  for (const title of ["Get ready", "Round in progress"]) {
+    await guest.getByRole("heading", { name: title }).waitFor();
+    if (title === "Round in progress") {
+      await guest.waitForFunction(() => Number(document.querySelector("#tick").value) > 0);
+    }
+    let release;
+    const pendingScript = new Promise((resolve) => { release = resolve; });
+    await host.route("**/static/app.js", async (route) => {
+      await pendingScript;
+      await route.continue();
+    });
+    let first;
+    const capture = (ws) => ws.on("framereceived", ({ payload }) => {
+      const frame = JSON.parse(payload);
+      if (!first && frame.type === "snapshot") first = frame;
+    });
+    host.on("websocket", capture);
+    const reload = host.reload({ waitUntil: "commit" });
+    let frozen;
+    try {
+      await reload;
+      await guest.getByRole("heading", { name: "Round paused" }).waitFor();
+      frozen = guestBoard();
+      assert.equal(frozen.players.A.connected, false);
+      assert.equal(await tick(guest), String(frozen.tick));
+    } finally {
+      release();
+    }
+    await host.getByText("You are player A").waitFor();
+    await host.getByRole("heading", { name: title }).waitFor();
+    assert.equal(first.match_id, frozen.match_id);
+    assert.equal(first.tick, frozen.tick);
+    assert.deepEqual(first.occupied, frozen.occupied);
+    assert.equal(first.players.A.connected, true);
+    if (title === "Get ready") assert.ok(first.remaining_ms < 3000);
+    host.off("websocket", capture);
+    await host.unroute("**/static/app.js");
+  }
+});
+
+test("unexpected loss retries, then clears an unavailable seat", { timeout: 15000 }, async (t) => {
+  const page = await newPage(t);
+  await page.clock.install();
+  let active;
+  let retries = 0;
+  await page.routeWebSocket("**/ws", (socket) => {
+    active = socket;
+    socket.onMessage((message) => {
+      const frame = JSON.parse(message);
+      if (frame.type === "create") {
+        socket.send(JSON.stringify({
+          v: 1, type: "welcome", match_id: "test-match", code: "ABCD2345", seat: "A", ack: 0,
+          token: "A".repeat(43),
+        }));
+      } else if (frame.type === "resume" && ++retries === 2) {
+        socket.send(JSON.stringify({ v: 1, type: "error", reason: "unavailable" }));
+        socket.close({ code: 1008 });
+      } else {
+        socket.close({ code: 1012 });
+      }
+    });
+  });
+  await createButton(page).click();
+  await page.getByText("You are player A").waitFor();
+  await active.close({ code: 1012 });
+  await page.getByRole("heading", { name: "Reconnecting" }).waitFor();
+  await page.clock.runFor(1000);
+  await page.getByRole("alert").filter({ hasText: /previous room is unavailable/ }).waitFor();
+  await page.clock.runFor(8000);
+  assert.equal(retries, 2);
+  assert.equal(await page.evaluate(() => sessionStorage.getItem("arenanet-seat")), null);
+  await page.getByRole("button", { name: "New game" }).click();
+  await createButton(page).waitFor();
+});
+
+test("a replaced tab clears its seat and does not retry", { timeout: 15000 }, async (t) => {
+  const host = await newPage(t);
+  await host.clock.install();
+  const roomCode = await createRoom(host);
+  let retries = 0;
+  host.on("websocket", () => { retries++; });
+
+  const saved = await host.evaluate(() => sessionStorage.getItem("arenanet-seat"));
+  const replacement = await host.context().newPage();
+  replacement.setDefaultTimeout(5000);
+  await replacement.addInitScript((value) => sessionStorage.setItem("arenanet-seat", value), saved);
+  await replacement.goto(base);
+  await replacement.getByRole("heading", { name: "Waiting for player B" }).waitFor();
+  assert.equal(await invite(replacement).inputValue(), roomCode);
+  await host.getByRole("alert").filter({ hasText: /seat was restored/ }).waitFor();
+  await host.clock.runFor(8000);
+  assert.equal(retries, 0);
+  assert.equal(await host.evaluate(() => sessionStorage.getItem("arenanet-seat")), null);
+  assert.equal(await replacement.getByRole("heading", { name: "Waiting for player B" }).count(), 1);
 });

@@ -36,13 +36,15 @@ Test the room with an injected monotonic clock, then separately through a real s
 | P5 | Feed comparator altered occupancy, duplicate revision, no shared revision, lost acknowledgements and identical samples | Flag divergence, ordering failure and insufficient evidence separately. No missing sample becomes a zero-duration success. |
 | P6 if enabled | Duplicate result, conflicting result, DB unavailable, retry exhaustion, queue full, restart | One correct row per committed ID, conflicting fixture flagged, loss counted, live play independent. Run the entire default suite without DB. |
 
-### Run the Phase 2 tests
+### Run the network and recovery tests
 
-`python -m pytest -q` runs the protocol, room, registry and gateway tests alongside the game and health checks. These use an injected clock or in-process WebSockets. To exercise TCP connections and transport settings, enable `ARENA_RUN_LIVE=1` as shown in the [local instructions](../README.md#try-a-networked-match). The separate Uvicorn processes exercise a pair of concurrent matches through normal create, join and turn messages, then wait for retention to expire. The transport case checks pre-upgrade refusal, fragmented oversize data and graceful shutdown.
+`python -m pytest -q` runs the protocol, room, registry and gateway tests alongside the game and health checks. These use an injected clock or in-process WebSockets. The [pressure tests](../tests/test_pressure.py) hold a sender in an ASGI send, fill a command queue, flood a connection with malformed messages, cancel a handshake and check cleanup during shutdown. The blocked sender test checks one queued snapshot and continued ticks in a second room.
+
+Enable `ARENA_RUN_LIVE=1` to exercise real TCP connections and transport settings. The live tests cover concurrent matches, retention, pre-upgrade refusal, fragmented oversize data, graceful shutdown, seat resume and socket replacement. The heartbeat case pauses transport reads until the server detects the missing pong, then confirms the seat still has a fresh grace window. [Local instructions](../README.md#try-a-networked-match)
 
 ## Browser checks
 
-The [browser tests](../tests/browser/browser.test.js) use independent Playwright contexts against one running server. They cover invitation copying and its manual fallback, create and join, an extra joiner, malformed or unknown invites, keyboard steering, a shared terminal board, disconnect and rematch. A mocked socket tests stale or foreign snapshots, key repeats, and a stopped stream. Run the suite using the [README](../README.md#run-the-browser-tests). These checks are automated.
+The browser tests use independent Playwright contexts against one running server. They cover invitation copying and its manual fallback, create and join, an extra joiner, malformed or unknown invites, keyboard steering, a shared terminal board, disconnect and rematch. They also refresh a seat during countdown and play and compare the restored board with the paused one. Mocked sockets exercise stale or foreign snapshots, key repeats, a stopped stream and retry after unexpected loss. [Browser tests](../tests/browser/browser.test.js) · [Run instructions](../README.md#run-the-browser-tests)
 
 ## Human gate
 

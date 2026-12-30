@@ -20,6 +20,7 @@ MATCH_ID = "00000000-0000-4000-8000-000000000001"
     [
         {"v": 1, "type": "create"},
         {"v": 1, "type": "join", "code": "ABCD2345"},
+        {"v": 1, "type": "resume", "code": "ABCD2345", "token": "A" * 43},
         {"v": 1, "type": "turn", "seq": 2_147_483_647, "dir": "N"},
     ],
 )
@@ -68,6 +69,13 @@ def test_malformed_or_unsupported_input(raw):
 )
 def test_untrusted_turn(extra):
     frame = {"v": 1, "type": "turn", "seq": 1, "dir": "E"} | extra
+    with pytest.raises(FrameError):
+        parse_frame(json.dumps(frame))
+
+
+@pytest.mark.parametrize("token", ["A" * 42, "a" * 43 + "\n", "é" * 43, 7])
+def test_untrusted_resume_token(token):
+    frame = {"v": 1, "type": "resume", "code": "ABCD2345", "token": token}
     with pytest.raises(FrameError):
         parse_frame(json.dumps(frame))
 

@@ -4,8 +4,9 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 from math import ceil
-from secrets import token_urlsafe
+from secrets import compare_digest, token_urlsafe
 from time import monotonic
+from typing import Literal
 
 from app.game import Seat, is_reverse, new_game, step
 from app.protocol import (
@@ -21,6 +22,8 @@ from app.protocol import (
 WAIT_SECONDS = 120.0
 COUNTDOWN_SECONDS = 3.0
 TICK_SECONDS = 0.1
+GRACE_SECONDS = 10.0
+PAUSE_BUDGET_SECONDS = 30.0
 RETENTION_SECONDS = 30.0
 COMMAND_CAPACITY = 32
 
@@ -30,6 +33,7 @@ class Outbox:
 
     def __init__(self) -> None:
         self._latest: asyncio.Queue[str | None] = asyncio.Queue(maxsize=1)
+        self.replaced = False
 
     def publish(self, frame: str | None) -> None:
         if self._latest.full():
@@ -39,6 +43,10 @@ class Outbox:
     async def receive(self) -> str | None:
         return await self._latest.get()
 
+    def replace(self) -> None:
+        self.replaced = True
+        self.publish(None)
+
 
 @dataclass
 class PlayerSeat:
@@ -46,6 +54,7 @@ class PlayerSeat:
     token: str
     ack: int = 0
     pending: Turn | None = None
+    absent_until: float | None = None
 
 
 @dataclass(frozen=True)
@@ -54,9 +63,10 @@ class Accepted:
 
 
 @dataclass(frozen=True)
-class JoinRequest:
+class AdmissionRequest:
     connection: Outbox
     reply: asyncio.Future[Accepted | ErrorReason]
+    token: str | None = None
 
 
 @dataclass(frozen=True)
@@ -70,7 +80,7 @@ class Disconnect:
     connection: Outbox
 
 
-type Command = JoinRequest | Input | Disconnect
+type Command = AdmissionRequest | Input | Disconnect
 
 
 class Room:
@@ -91,6 +101,10 @@ class Room:
         self.rev = 0
         self.overruns = 0
         self.last_tick_lateness_seconds = 0.0
+        self.interrupted: Literal["COUNTDOWN", "RUNNING"] | None = None
+        self.countdown_left = 0.0
+        self.paused_since = 0.0
+        self.pause_used = 0.0
         self.commands: asyncio.Queue[Command] = asyncio.Queue(maxsize=COMMAND_CAPACITY)
         self._space_available = asyncio.Event()
         self._space_available.set()
@@ -102,9 +116,32 @@ class Room:
         self._publish(now)
 
     def _claim(self, seat: Seat, connection: Outbox) -> Accepted:
-        token = token_urlsafe(32)
-        self.seats[seat] = PlayerSeat(connection, token)
-        return Accepted(welcome(self.match_id, self.code, seat, token, 0))
+        player = PlayerSeat(connection, token_urlsafe(32))
+        self.seats[seat] = player
+        return self._welcome(seat, player)
+
+    def _welcome(self, seat: Seat, player: PlayerSeat) -> Accepted:
+        return Accepted(
+            welcome(self.match_id, self.code, seat, player.token, player.ack)
+        )
+
+    def _resume(
+        self, connection: Outbox, token: str, now: float
+    ) -> Accepted | ErrorReason:
+        for seat, player in self.seats.items():
+            if compare_digest(player.token, token):
+                if player.connection is not None:
+                    player.connection.replace()
+                # A fresh outbox is this binding's generation. Old commands keep the old object.
+                player.connection = connection
+                player.pending = None
+                player.absent_until = None
+                if self.phase == "PAUSED":
+                    self._update_pause(now)
+                else:
+                    self._publish(now)
+                return self._welcome(seat, player)
+        return "unavailable"
 
     def _find_seat(self, connection: Outbox) -> Seat | None:
         for seat, player in self.seats.items():
@@ -144,11 +181,53 @@ class Room:
         player = self.board.a if seat == "A" else self.board.b
         return is_reverse(player.direction, turn.dir)
 
+    def _update_pause(self, now: float) -> None:
+        absences = [
+            p.absent_until for p in self.seats.values() if p.absent_until is not None
+        ]
+        if absences:
+            budget_end = self.paused_since + (PAUSE_BUDGET_SECONDS - self.pause_used)
+            self.deadline = min(budget_end, *absences)
+        else:
+            assert self.interrupted is not None
+            self.phase = self.interrupted
+            self.interrupted = None
+            self.pause_used += now - self.paused_since
+            delay = self.countdown_left if self.phase == "COUNTDOWN" else TICK_SECONDS
+            self.deadline = now + delay
+        self._publish(now)
+
+    def _pause(self, now: float, player: PlayerSeat) -> None:
+        if self.phase in ("COUNTDOWN", "RUNNING"):
+            self.interrupted = self.phase
+            self.countdown_left = (
+                self.deadline - now if self.phase == "COUNTDOWN" else 0.0
+            )
+            self.paused_since = now
+            self.phase = "PAUSED"
+            for seat in self.seats.values():
+                seat.pending = None
+        player.absent_until = now + GRACE_SECONDS
+        self._update_pause(now)
+
     def _advance(self, now: float) -> bool:
         if now < self.deadline:
             return True
         if self.phase in ("WAITING", "FINISHED"):
             return False
+        if self.phase == "PAUSED":
+            winner = next(
+                (
+                    seat
+                    for seat, player in self.seats.items()
+                    if player.connection is not None
+                ),
+                None,
+            )
+            self._finish(
+                now, MatchOutcome(winner, "forfeit" if winner else "abandoned")
+            )
+            return True
         if self.phase == "COUNTDOWN":
             self.phase = "RUNNING"
             self.deadline = now + TICK_SECONDS
@@ -179,11 +258,15 @@ class Room:
 
     def _dispatch(self, command: Command, now: float) -> bool:
         if not self._advance(now):
-            self._reject_join(command)
+            self._reject_admission(command)
             return False
-        if isinstance(command, JoinRequest):
+        if isinstance(command, AdmissionRequest):
             if not command.reply.done():
-                if self.phase == "WAITING":
+                if command.token is not None:
+                    command.reply.set_result(
+                        self._resume(command.connection, command.token, now)
+                    )
+                elif self.phase == "WAITING":
                     accepted = self._claim("B", command.connection)
                     self.phase = "COUNTDOWN"
                     self.deadline = now + COUNTDOWN_SECONDS
@@ -204,8 +287,7 @@ class Room:
             if self.phase == "FINISHED":
                 self._publish(now)
             else:
-                winner: Seat = "B" if seat == "A" else "A"
-                self._finish(now, MatchOutcome(winner, "forfeit"))
+                self._pause(now, player)
         elif self.phase == "RUNNING":
             last = player.pending.seq if player.pending is not None else player.ack
             if command.turn.seq > last and not self._is_reverse(seat, command.turn):
@@ -213,8 +295,8 @@ class Room:
         return True
 
     @staticmethod
-    def _reject_join(command: Command) -> None:
-        if isinstance(command, JoinRequest) and not command.reply.done():
+    def _reject_admission(command: Command) -> None:
+        if isinstance(command, AdmissionRequest) and not command.reply.done():
             command.reply.set_result("unavailable")
 
     def _submit(self, command: Command) -> bool:
@@ -228,9 +310,11 @@ class Room:
             self._space_available.clear()
         return True
 
-    async def join(self, connection: Outbox) -> Accepted | ErrorReason:
+    async def admit(
+        self, connection: Outbox, *, token: str | None = None
+    ) -> Accepted | ErrorReason:
         reply = asyncio.get_running_loop().create_future()
-        if self._submit(JoinRequest(connection, reply)):
+        if self._submit(AdmissionRequest(connection, reply, token)):
             return await reply
         return "unavailable" if self.closed.is_set() else "busy"
 
@@ -253,7 +337,7 @@ class Room:
                 player.connection.publish(None)
         self.seats.clear()
         while not self.commands.empty():
-            self._reject_join(self.commands.get_nowait())
+            self._reject_admission(self.commands.get_nowait())
 
     async def run(self) -> None:
         try:
