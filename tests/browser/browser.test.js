@@ -52,6 +52,7 @@ test("the lobby admits two independent players and rejects a third", { timeout: 
   await guest.getByText("You are player B").waitFor();
   await host.getByText("You are player A").waitFor();
   await joinRoom(extra, roomCode);
+  await extra.getByRole("dialog", { name: "Room closed" }).waitFor();
   await extra.getByRole("alert").filter({ hasText: /already has two players/ }).waitFor();
 });
 
@@ -59,8 +60,12 @@ test("unknown invites show an error and a new request is available", { timeout: 
   const page = await newPage(t);
   await joinRoom(page, "00000000");
   await page.getByRole("alert").filter({ hasText: /eight-character invite code/ }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "code");
   await joinRoom(page, "ABCD2345");
+  await page.getByRole("dialog", { name: "Room unavailable" }).waitFor();
   await page.getByRole("alert").filter({ hasText: /room is unavailable/ }).waitFor();
+  await page.getByRole("button", { name: "Got it" }).click();
   await createRoom(page);
 });
 
@@ -85,13 +90,20 @@ test("mouse and keyboard players see the same moving paddles", { timeout: 15000 
   const guestBoard = watchBoard(guest);
   await joinRoom(guest, await createRoom(host));
   await host.locator("#countdown").waitFor();
+  const board = await host.locator("#board").boundingBox();
+  await host.mouse.move(board.x + board.width * .3, board.y + board.height * .85);
+  await host.mouse.down();
+  await guest.keyboard.down("d");
+  assert.equal(hostBoard().players.A.ack, 0);
+  assert.equal(guestBoard().players.B.ack, 0);
   await Promise.all([host, guest].map(page =>
     page.getByRole("heading", { name: "Round in progress" }).waitFor()
   ));
-  const board = await host.locator("#board").boundingBox();
+  await host.waitForFunction(() => Number(document.querySelector("#tick").value) >= 8);
+  await guest.keyboard.up("d");
+  assert.ok(hostBoard().players.A.x < 200 && hostBoard().players.B.x < 240);
+  assert.deepEqual(hostBoard().puck, { x: 240, y: 360 });
   assert.ok(board.y >= 0 && board.y + board.height <= 720);
-  await host.mouse.move(board.x + board.width / 2, board.y + board.height * .85);
-  await host.mouse.down();
   await host.mouse.move(board.x + board.width * .2, board.y + board.height * .75, { steps: 8 });
   await host.mouse.up();
   await guest.getByRole("checkbox", { name: "Stats" }).check();
@@ -131,6 +143,8 @@ test("a phone drags, scores and rematches against a keyboard player", { timeout:
     assert.deepEqual(targets, []);
   }
   await phone.getByRole("heading", { name: "Round in progress" }).waitFor();
+  await phone.getByText("Move your paddle").waitFor();
+  assert.deepEqual(phoneBoard().puck, { x: 240, y: 360 });
   await phone.getByRole("checkbox", { name: "Stats" }).check();
   const board = await phone.locator("#board").boundingBox();
   const session = await phone.context().newCDPSession(phone);
@@ -141,6 +155,11 @@ test("a phone drags, scores and rematches against a keyboard player", { timeout:
   for (let i = 1; i <= 16; i++) await touch("touchMove", .5 + i * .02);
   await touch("touchEnd");
   await host.keyboard.press("ArrowUp");
+  await host.waitForFunction(() => Number(document.querySelector("#tick").value) >= 24);
+  assert.ok(hostBoard().players.A.y < 620);
+  // Clear the goal deliberately so the round finishes in a bounded time.
+  const hostRink = await host.locator("#board").boundingBox();
+  await host.mouse.click(hostRink.x + hostRink.width * .1, hostRink.y + hostRink.height * .9);
   await phone.waitForFunction(() => Number(document.querySelector("#tick").value) > 40);
   assert.match(await phone.locator("#stats").textContent(), /^Input \d+ ms · [1-9]\d* FPS$/);
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 320);
@@ -148,10 +167,8 @@ test("a phone drags, scores and rematches against a keyboard player", { timeout:
   assert.ok(Math.abs(targets.at(-1).x - 86) < 2);
   assert.equal(phoneBoard().players.B.ack, targets.at(-1).seq);
   assert.equal(hostBoard().players.B.x, targets.at(-1).x);
-  assert.ok(hostBoard().players.A.y < 620);
-  await Promise.all([host, phone].map(page =>
-    page.getByRole("heading", { name: "Round finished" }).waitFor({ timeout: 20000 })
-  ));
+  assert.equal(hostBoard().players.A.x, 62);
+  await Promise.all([host, phone].map(page => page.getByRole("dialog").waitFor({ timeout: 20000 })));
   const first = phoneBoard();
   assert.deepEqual(first, hostBoard());
   assert.equal(first.outcome.reason, "goals");
@@ -159,17 +176,27 @@ test("a phone drags, scores and rematches against a keyboard player", { timeout:
   assert.equal(await screen(host), await screen(phone));
   assert.equal(await tick(phone), await tick(host));
   assert.equal(await phone.locator("#score-b").textContent(), String(first.players.B.score));
+  for (const [page, seat] of [[host, "A"], [phone, "B"]]) {
+    const name = first.outcome.winner === seat ? "You won!" : "You lost";
+    await page.getByRole("dialog", { name }).waitFor();
+    assert.equal(await page.locator("#your-score").textContent(), String(first.players[seat].score));
+    assert.ok(await page.locator("#notice").evaluate(el => el.scrollWidth === el.clientWidth));
+  }
+  await host.keyboard.press("Escape");
+  await host.getByRole("button", { name: "View result" }).click();
   const rematch = phone.getByRole("button", { name: "Rematch" });
   await rematch.tap();
   await host.getByText("The other player is ready for a rematch.").waitFor();
   assert.equal(await rematch.isDisabled(), true);
   await host.getByRole("button", { name: "Rematch" }).click();
   await phone.getByRole("heading", { name: "Get ready" }).waitFor();
+  assert.equal(await phone.getByRole("dialog").count(), 0);
   assert.equal(await tick(phone), "0");
   assert.equal(connections, 1);
   assert.equal(phoneBoard().previous_match_id, first.match_id);
   assert.equal(phoneBoard().players.B.score, 0);
   await phone.getByRole("heading", { name: "Round in progress" }).waitFor();
+  await phone.getByText("Move your paddle").waitFor();
   const nextBoard = await phone.locator("#board").boundingBox();
   await phone.touchscreen.tap(nextBoard.x + nextBoard.width * .1, nextBoard.y + nextBoard.height * .8);
   const tapTick = phoneBoard().tick;
@@ -325,15 +352,16 @@ test("leaving pauses before forfeit and the next room resets state", { timeout: 
   await guest.getByRole("heading", { name: "Round in progress" }).waitFor();
   await guest.waitForFunction(() => Number(document.querySelector("#tick").value) > 0);
   await host.getByRole("button", { name: "Leave room" }).click();
-  await guest.getByRole("heading", { name: "Round paused" }).waitFor();
+  await guest.getByRole("dialog", { name: "Opponent disconnected" }).waitFor();
   const frozen = await tick(guest);
   assert.ok(frozen > 0);
-  await guest.getByText("Player B wins · Forfeit").waitFor({ timeout: 12000 });
+  await guest.getByRole("dialog", { name: "You won!" }).waitFor({ timeout: 12000 });
+  await guest.getByText("Opponent left. You win by forfeit.").waitFor();
   assert.equal(await tick(guest), frozen);
   assert.equal(await host.evaluate(() => sessionStorage.getItem("arenanet-seat")), null);
   await createButton(host).waitFor();
   assert.equal(await guest.getByRole("button", { name: "Rematch" }).isDisabled(), true);
-  await guest.getByRole("button", { name: "Leave room" }).click();
+  await guest.getByRole("dialog").getByRole("button", { name: "Leave room" }).click();
 
   const secondCode = await createRoom(guest);
   assert.notEqual(secondCode, firstCode);
@@ -369,7 +397,7 @@ test("refresh restores the seat during countdown and play", { timeout: 20000 }, 
     let frozen;
     try {
       await reload;
-      await guest.getByRole("heading", { name: "Round paused" }).waitFor();
+      await guest.getByRole("dialog", { name: "Opponent disconnected" }).waitFor();
       frozen = guestBoard();
       assert.equal(frozen.players.A.connected, false);
       assert.equal(await tick(guest), String(frozen.tick));
@@ -378,6 +406,7 @@ test("refresh restores the seat during countdown and play", { timeout: 20000 }, 
     }
     await host.getByText("You are player A").waitFor();
     await host.getByRole("heading", { name: title }).waitFor();
+    await guest.getByRole("dialog").waitFor({ state: "hidden" });
     assert.equal(first.match_id, frozen.match_id);
     assert.equal(first.tick, frozen.tick);
     assert.deepEqual(first.puck, frozen.puck);
@@ -414,13 +443,13 @@ test("unexpected loss retries, then clears an unavailable seat", { timeout: 1500
   await createButton(page).click();
   await page.getByText("You are player A").waitFor();
   await active.close({ code: 1012 });
-  await page.getByRole("heading", { name: "Reconnecting" }).waitFor();
+  await page.getByRole("dialog", { name: "Reconnecting…" }).waitFor();
   await page.clock.runFor(1000);
   await page.getByRole("alert").filter({ hasText: /previous room is unavailable/ }).waitFor();
   await page.clock.runFor(8000);
   assert.equal(retries, 2);
   assert.equal(await page.evaluate(() => sessionStorage.getItem("arenanet-seat")), null);
-  await page.getByRole("button", { name: "Back to lobby" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Back to lobby" }).click();
   await createButton(page).waitFor();
 });
 
@@ -495,6 +524,10 @@ test("measure focused key and touch to first movement and acknowledged draw", {
         move_ms: Number(probe.moveMs.toFixed(2)), ack_ms: Number(probe.ackMs.toFixed(2)) });
     }
     for (const page of [host, phone]) {
+      if (page === phone) {
+        await page.getByRole("dialog", { name: "Opponent disconnected" }).waitFor();
+        await page.getByRole("button", { name: "Got it" }).click();
+      }
       await page.getByRole("button", { name: "Leave room" }).click();
     }
   }

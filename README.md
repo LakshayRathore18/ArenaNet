@@ -51,9 +51,9 @@ Anyone can reach the service and create a room. Use it for a small playtest with
 ## Play in the browser
 
 1. Open the [local lobby](http://127.0.0.1:8000/) in two browser contexts. Select **Create room** in the first and **Join room** with the invite code in the second.
-2. After the countdown, drag anywhere on your half of the rink or use arrows / WASD. Both screens put their own paddle at the bottom. Hit the puck through the glowing goal at the far end.
+2. Drag on your half of the rink or use arrows / WASD. Each player defends the bottom goal. Hold a control through the countdown to move as play starts. You have one second to position your paddle before the opening shot. Staying centered returns the first serve.
 3. Refresh the same tab during countdown or play to recover your seat. When the server detects a disconnect, play pauses and the seat has up to 10 seconds to return. If the grace period expires with one player connected, that player wins by forfeit.
-4. At the result screen, both players can select **Rematch** within 30 seconds to start another round in the same room. Select **Leave room** to return to the lobby and clear that tab's saved seat.
+4. The result pop-up shows your score first and the final tick. Both players can select **Rematch** within 30 seconds to start another round. If you dismiss the pop-up, select **View result** to reopen it. Select **Leave room** to return to the lobby and clear that tab's saved seat.
 
 For a lag check, turn on **Stats** and move your paddle. **Input** shows the last time in milliseconds from sending a target to receiving its server acknowledgement, including the wait for a game tick. **FPS** counts rink draws per second. The paddle preview follows the server more closely near the puck, so a late swipe can still miss.
 
@@ -114,16 +114,16 @@ Set `ARENA_BROWSER_URL` if the server is on a different origin. With `ARENA_BROW
 With the virtual environment active, run `python -m pytest -q tests/test_hockey.py` or try this from the project root.
 
 ```python
-from app.hockey import Rink, step
+from app.hockey import new_rink, step
 
-state = Rink()
+state = new_rink()
 while state.outcome is None:
     state = step(state, {})
 
 print(state.tick, state.a.score, state.b.score, state.outcome)
 ```
 
-With idle paddles, B wins 5–4 on tick 393. To move A toward a shot, try `step(Rink(), {"A": (290, 620)})`. [Rules](ARCHITECTURE.md#deterministic-rules)
+With idle paddles, A wins 5–3 on tick 508. To move A during the opening hold, try `step(new_rink(), {"A": (290, 620)})`. [Rules](ARCHITECTURE.md#deterministic-rules)
 
 ## Project plan
 

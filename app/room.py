@@ -114,7 +114,7 @@ class Room:
         self.metrics = metrics if metrics is not None else Metrics()
         self.game = game
         self.tick_seconds = hockey.TICK_SECONDS if game == "hockey" else TICK_SECONDS
-        self.board = hockey.Rink() if game == "hockey" else new_game()
+        self.board = hockey.new_rink() if game == "hockey" else new_game()
         self.phase: Phase = "WAITING"
         self.outcome: MatchOutcome | None = None
         self.rev = 0
@@ -242,7 +242,7 @@ class Room:
 
         self.previous_match_id = self.match_id
         self.match_id = str(uuid4())
-        self.board = hockey.Rink() if self.game == "hockey" else new_game()
+        self.board = hockey.new_rink() if self.game == "hockey" else new_game()
         self.outcome = None
         self.interrupted = None
         self.countdown_left = self.paused_since = self.pause_used = 0.0

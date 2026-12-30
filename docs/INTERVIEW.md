@@ -64,6 +64,10 @@ Put A at (4,5) heading east and B at (6,5) heading west. Updating A's trail befo
 
 Each call consumes a board and the turns selected for that tick. Replaying those turns reproduces the board without a clock or network. Copying the occupied set each tick costs time and memory proportional to its size. The 651-cell board bounds that cost and lets us preserve previous states for tests. Performance under concurrent matches remains unmeasured. The room will still need to decide which turns arrived before the deadline.
 
+### 2026-12-30 · P3.10 · Why did the opening goal feel unavoidable?
+
+An offline replay with no inputs reproduced the goal on tick 25. The opening angle missed the starting paddle, so network tuning alone could never correct it. Reusing the server's serve timer lets both seats move for 30 ticks before launch. The slower shot now rebounds on tick 58 with an idle defender. Moving out of position can still concede a goal. [Opening test](../tests/test_hockey.py)
+
 ### 2026-12-30 · P0 · When is the server ready?
 
 Importing `app.main` constructs the FastAPI application. Uvicorn then sends ASGI lifespan events. Startup runs the code before `yield`, which enables readiness. Shutdown resumes execution and the `finally` block clears it. Using `with TestClient(app)` exercises both events. A request through the test client before entering the context returned 503. Inside the context it returned 200, and the readiness flag was false after exit. A live server normally waits for startup before serving traffic.

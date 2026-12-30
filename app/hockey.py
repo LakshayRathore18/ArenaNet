@@ -22,6 +22,7 @@ MIN_VERTICAL_SPEED = 100
 TICK_SECONDS = 1 / 30
 SUBSTEPS = 4
 STEP_SECONDS = TICK_SECONDS / SUBSTEPS
+OPENING_TICKS = 30
 SERVE_TICKS = 21
 WIN_SCORE = 5
 
@@ -40,8 +41,8 @@ class Paddle:
 class Puck:
     x: float = WIDTH / 2
     y: float = HEIGHT / 2
-    vx: float = 82
-    vy: float = 420
+    vx: float = 22
+    vy: float = 240
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,11 @@ class Rink:
     tick: int = 0
     serve_ticks: int = 0
     outcome: Result | None = None
+
+
+def new_rink() -> Rink:
+    """Give both paddles one second to move before the first shot."""
+    return Rink(serve_ticks=OPENING_TICKS)
 
 
 def _aim(paddle: Paddle, target: Point, seat: Seat) -> Paddle:

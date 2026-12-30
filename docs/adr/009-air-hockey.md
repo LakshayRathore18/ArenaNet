@@ -13,3 +13,7 @@
 The owner reported occasional pass-throughs on Render. A 900-unit/s shot offset by 45.9 units crossed inside the 46-unit contact distance between samples. Separately, delaying a target two ticks put the preview directly over the puck while the server recorded a miss. Neither replay identifies the cause of a particular hosted shot.
 
 Sweep relative motion for first contact within each existing substep. Keep the tick rate, speed limits and server ownership. On the client, interpolate the three bodies together and limit local preview by the remaining gap to the puck. This trades some visible lead near impact for a more accurate block. Adapt smoothing within a bounded window and allow short interruptions up to 250 ms before suspending controls. A 200 ms simulated stream previously disabled input between updates. Measure the actual target-to-acknowledgement interval and draw rate on demand without additional network messages.
+
+## P3.10 amendment · Adopted 2026-12-30
+
+The owner reported a goal immediately after the countdown. With both paddles untouched, the previous opening vector (82, 420) missed the paddle and scored on tick 25. For a fresh room or rematch, reuse the server's serve hold for 30 ticks of paddle control, then launch at (22, 240) toward the starting paddle. Keep the three-second countdown, normal post-goal serves and wire format. A centered player gets a return without reacting instantly. Moving away can still concede a goal.

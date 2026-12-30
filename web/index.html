@@ -25,7 +25,6 @@
           </div>
         </form>
         <p id="admission-status" role="status"></p>
-        <p id="admission-error" role="alert" class="error" hidden></p>
       </div>
       <div class="preview" aria-hidden="true">
         <canvas id="demo" width="480" height="720"></canvas>
@@ -47,7 +46,6 @@
           <strong id="score-b">0</strong><span>Player B</span>
         </div>
         <p id="match-status" role="status"></p>
-        <p id="match-error" role="alert" class="error" hidden></p>
         <div id="invite-box" hidden>
           <label for="invite">Invite code</label>
           <div class="field-row">
@@ -56,10 +54,7 @@
           </div>
           <p id="copy-status" role="status"></p>
         </div>
-        <div id="rematch-actions" hidden>
-          <button id="rematch" type="button" class="primary" disabled>Rematch</button>
-          <p id="rematch-status" role="status"></p>
-        </div>
+        <button id="view-result" type="button" hidden>View result</button>
         <p class="hint">Drag on the rink or use arrows / WASD.</p>
         <div class="tick-line">
           <span>Tick <output id="tick" aria-live="off">0</output></span>
@@ -70,10 +65,36 @@
       <div class="arena">
         <canvas id="board" width="480" height="720" role="img" aria-label="Air hockey rink. Defend the bottom goal."></canvas>
         <div id="countdown" class="overlay" aria-hidden="true" hidden></div>
-        <div id="goal" class="overlay" hidden></div>
+        <div id="goal" class="overlay" role="status" hidden></div>
       </div>
     </div>
     <noscript><p class="error">Enable JavaScript to play Air Hockey.</p></noscript>
   </main>
+  <dialog id="notice" aria-labelledby="notice-title" aria-describedby="notice-detail">
+    <div class="notice-content">
+      <div class="emblem" aria-hidden="true">
+        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3"
+             stroke-linecap="round" stroke-linejoin="round">
+          <g id="cup"><path d="M13 7h22v11a11 11 0 0 1-22 0zM13 11H6v3q0 10 9 10m20-13h7v3q0 10-9 10M24 29v8m-9 5h18l-3-5H18z"/>
+            <path fill="currentColor" stroke="none" d="m24 11 2 4 4 .5-3 3 .7 4-3.7-2-3.7 2 .7-4-3-3 4-.5z"/></g>
+          <g id="puck"><ellipse cx="24" cy="21" rx="17" ry="8" transform="rotate(-18 24 21)"/>
+            <path d="m8 26 3 9c4 10 36-1 32-11l-3-9M6 14l9-4M5 8l4-2"/></g>
+          <path id="signal" d="M6 18a27 27 0 0 1 36 0M12 25a18 18 0 0 1 24 0M18 32a9 9 0 0 1 12 0M24 39v-1"/>
+          <g id="warning"><path d="M24 16v10m0 6v1"/><circle cx="24" cy="24" r="18"/></g>
+        </svg>
+      </div>
+      <p id="notice-label"></p>
+      <h2 id="notice-title"></h2>
+      <div id="final-score" hidden>
+        <span>You</span><strong id="your-score"></strong><i>–</i><strong id="their-score"></strong><span>Rival</span>
+      </div>
+      <p id="notice-detail"></p>
+      <p id="rematch-status" role="status"></p>
+      <div class="notice-actions">
+        <button id="notice-action" type="button"></button>
+        <button id="rematch" type="button" class="primary" hidden disabled>Rematch</button>
+      </div>
+    </div>
+  </dialog>
 </body>
 </html>

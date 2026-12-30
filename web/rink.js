@@ -72,7 +72,7 @@ function setupStats() {
 
 export function setupRink(sendTarget) {
   let state, seat, previous, receivedAt, animation, lastDraw, blendMs;
-  let pointer, target, preview, pending, sentAt, sentSeq;
+  let pointer, heldPoint, target, preview, pending, sentAt, sentSeq;
   const pressed = new Set();
   const stats = setupStats();
 
@@ -80,6 +80,7 @@ export function setupRink(sendTarget) {
     cancelAnimationFrame(animation);
     stats.reset();
     pressed.clear();
+    heldPoint = null;
     target = preview = state = previous = null;
     if (!keepPointer) pointer = null;
     pending = false;
@@ -112,6 +113,11 @@ export function setupRink(sendTarget) {
   }
 
   function point(event) {
+    if (state?.phase === "COUNTDOWN") {
+      heldPoint = { clientX: event.clientX, clientY: event.clientY };
+      return;
+    }
+    if (!active()) return;
     const rect = canvas.getBoundingClientRect();
     const x = (event.clientX - rect.left) * 480 / rect.width;
     const y = (event.clientY - rect.top) * 720 / rect.height;
@@ -120,16 +126,22 @@ export function setupRink(sendTarget) {
   }
 
   canvas.addEventListener("pointerdown", (event) => {
-    if (!event.isPrimary || event.button !== 0 || !active()) return;
+    if (!event.isPrimary || event.button !== 0 || (!active() && state?.phase !== "COUNTDOWN")) return;
     pointer = event.pointerId;
     canvas.setPointerCapture(pointer);
     point(event);
   });
   canvas.addEventListener("pointermove", (event) => {
-    if (event.pointerId === pointer && active()) point(event);
+    if (event.pointerId === pointer) point(event);
   });
-  canvas.addEventListener("lostpointercapture", () => { pointer = null; });
-  window.addEventListener("blur", () => pressed.clear());
+  function releasePointer() {
+    pointer = heldPoint = null;
+  }
+  canvas.addEventListener("lostpointercapture", releasePointer);
+  window.addEventListener("blur", () => {
+    pressed.clear();
+    releasePointer();
+  });
 
   function nudge(dx, dy, distance) {
     const origin = target ?? state.players[seat];
@@ -139,12 +151,13 @@ export function setupRink(sendTarget) {
 
   document.addEventListener("keydown", (event) => {
     const key = event.key.toLowerCase();
-    if (!keys.has(key) || !active() || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!keys.has(key) || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!active() && state?.phase !== "COUNTDOWN") return;
     if (event.target.matches("input:not([type=checkbox]), textarea, select, [contenteditable]")) return;
     event.preventDefault();
     if (event.repeat || pressed.has(key)) return;
     pressed.add(key);
-    nudge(...keys.get(key), 22);
+    if (active()) nudge(...keys.get(key), 22);
   });
   document.addEventListener("keyup", (event) => pressed.delete(event.key.toLowerCase()));
 
@@ -199,11 +212,12 @@ export function setupRink(sendTarget) {
     canvas.classList.toggle("away", seat === "B");
     if (frame.phase !== "RUNNING") {
       stop();
+      if (frame.phase === "COUNTDOWN") state = frame;
       drawBoard(frame);
       return;
     }
     const fresh = active();
-    if (!fresh) stop(true);
+    if (!fresh && state?.phase !== "COUNTDOWN") stop(true);
     const now = performance.now();
     if (fresh && frame.tick - state.tick <= 2 && frame.match_id === state.match_id &&
         frame.players.A.score === state.players.A.score && frame.players.B.score === state.players.B.score) {
@@ -219,6 +233,9 @@ export function setupRink(sendTarget) {
     stats.ack(frame.players[seat].ack, now);
     state = frame;
     if (!fresh) {
+      // Only a press still held at the starting signal carries into live play.
+      if (heldPoint) point(heldPoint);
+      heldPoint = null;
       lastDraw = receivedAt;
       drawBoard(state);
       animation = requestAnimationFrame(draw);

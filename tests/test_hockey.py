@@ -128,6 +128,30 @@ def test_goal_resets_puck_and_fifth_goal_freezes_result():
 
 
 @pytest.mark.asyncio
+async def test_opening_allows_positioning_before_launch_then_returns_an_idle_serve():
+    a, b = Outbox(), Outbox()
+    room = Room(MATCH, "ABCD2345", a, game="hockey", clock=lambda: 0)
+    reply = asyncio.get_running_loop().create_future()
+    room._dispatch(AdmissionRequest(b, reply), 0)
+    room._advance(room.deadline)
+    start = room.board
+    assert start.serve_ticks == 30
+    room._dispatch(Input(a, PaddleTarget(**TARGET)), room.deadline - 0.01)
+    for _ in range(30):
+        room._advance(room.deadline)
+        assert room.board.puck == start.puck
+    assert room.board.a.target == (200, 600) and room.seats["A"].ack == 1
+    room._advance(room.deadline)
+    assert room.board.puck.y > start.puck.y
+
+    idle = start
+    for _ in range(60):
+        idle = step(idle, {})
+        assert idle.a.score == idle.b.score == 0
+    assert idle.puck.vy < 0 and idle.puck.y > 360
+
+
+@pytest.mark.asyncio
 async def test_hockey_ack_and_rematch_under_one_room_clock():
     a, b = Outbox(), Outbox()
     room = Room(MATCH, "ABCD2345", a, game="hockey", clock=lambda: 0)
@@ -138,6 +162,7 @@ async def test_hockey_ack_and_rematch_under_one_room_clock():
     assert room.seats["A"].pending is None
     start = room.deadline
     room._advance(start)
+    opening = room.board
     assert room.deadline == pytest.approx(start + TICK_SECONDS)
     room._dispatch(move, start)
     room._dispatch(Input(a, PaddleTarget(**(TARGET | {"seq": 2, "x": 110}))), start)
@@ -155,7 +180,11 @@ async def test_hockey_ack_and_rematch_under_one_room_clock():
     end = room.deadline - 1
     for peer in (a, b):
         room._dispatch(RematchVote(peer, MATCH), end)
-    assert room.board == Rink() and room.match_id != MATCH
+    assert (
+        room.board == opening
+        and room.board.serve_ticks == 30
+        and room.match_id != MATCH
+    )
     room._advance(room.deadline)
     room._dispatch(move, room.deadline - 0.01)
     assert room.seats["A"].pending is None

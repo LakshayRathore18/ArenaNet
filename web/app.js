@@ -1,5 +1,6 @@
 import { drawBoard } from "./board.js";
 import { setupRink } from "./rink.js";
+import { dismiss, showPause, showProblem, showResult } from "./notice.js";
 
 const byId = (id) => document.getElementById(id);
 
@@ -10,8 +11,6 @@ const join = byId("join");
 const code = byId("code");
 const joinButton = byId("join-button");
 const admissionStatus = byId("admission-status");
-const admissionError = byId("admission-error");
-const matchError = byId("match-error");
 const phase = byId("phase");
 const seat = byId("seat");
 const invite = byId("invite");
@@ -25,7 +24,7 @@ const rink = setupRink(sendTarget);
 const scoreA = byId("score-a");
 const scoreB = byId("score-b");
 const goal = byId("goal");
-const rematchActions = byId("rematch-actions");
+const viewResult = byId("view-result");
 const rematch = byId("rematch");
 const rematchStatus = byId("rematch-status");
 
@@ -49,6 +48,14 @@ const errors = {
   full: "That room already has two players or the round has ended.",
   busy: "The server is busy. Try again in a moment.",
   rate_limited: "Too many inputs were sent in one second. Start a new round.",
+};
+
+const errorTitles = {
+  invalid: "Invalid request",
+  unavailable: "Room unavailable",
+  full: "Room closed",
+  busy: "Server busy",
+  rate_limited: "Too many moves",
 };
 
 const sessionKey = "arenanet-seat";
@@ -86,11 +93,6 @@ function saveCredentials(value) {
   }
 }
 
-function showError(container, message = "") {
-  container.textContent = message;
-  container.hidden = !message;
-}
-
 function lockLobby(locked, status = "Connecting…") {
   create.disabled = locked;
   joinButton.disabled = locked;
@@ -110,21 +112,24 @@ function sendTarget(target) {
   return seq;
 }
 
-function updateRematch() {
-  rematchActions.hidden = !ready || snapshot?.phase !== "FINISHED";
+function updateRematch(openResult = false) {
+  viewResult.hidden = snapshot?.phase !== "FINISHED";
   rematch.disabled = true;
-  if (rematchActions.hidden) return;
+  if (viewResult.hidden) return;
 
   const votes = snapshot.rematch_ready ?? [];
   const voted = votes.includes(welcome.seat);
   const bothConnected = snapshot.players.A.connected && snapshot.players.B?.connected;
-  rematch.disabled = voted || !bothConnected;
-  if (!bothConnected) rematchStatus.textContent = "Waiting for the other player to reconnect.";
+  rematch.disabled = !ready || voted || !bothConnected;
+  if (openResult) showResult(snapshot, welcome.seat, ready);
+  if (!ready) rematchStatus.textContent = "This room has closed.";
+  else if (!bothConnected) rematchStatus.textContent = "Rematch available if your opponent reconnects.";
   else if (voted) rematchStatus.textContent = "Waiting for the other player to choose Rematch.";
   else rematchStatus.textContent = votes.length ? "The other player is ready for a rematch." : "";
 }
 
 function showWelcome(frame) {
+  dismiss();
   if (welcome?.match_id !== frame.match_id) drawBoard(null);
   welcome = { match_id: frame.match_id, seat: frame.seat };
   snapshot = null;
@@ -175,7 +180,10 @@ function showSnapshot(frame) {
     welcome.match_id = frame.match_id;
     nextSequence = frame.players[welcome.seat].ack + 1;
   }
-  if (newRound || frame.phase !== snapshot?.phase) {
+  const phaseChanged = newRound || frame.phase !== snapshot?.phase;
+  if (phaseChanged) {
+    dismiss();
+    viewResult.hidden = true;
     const [title, detail] = phases[frame.phase];
     phase.textContent = title;
     matchStatus.textContent = frame.outcome ? describeOutcome(frame.outcome) : detail;
@@ -183,16 +191,22 @@ function showSnapshot(frame) {
     leave.textContent = "Leave room";
     stopCountdown();
     if (frame.phase === "COUNTDOWN") showCountdown(frame.remaining_ms);
+    if (frame.phase === "PAUSED") showPause();
   }
   if (frame.players.A.score !== snapshot?.players.A.score ||
       frame.players.B?.score !== snapshot?.players.B?.score || !snapshot) {
     scoreA.textContent = frame.players.A.score;
     scoreB.textContent = frame.players.B?.score ?? 0;
-    if (frame.serve_ticks && snapshot) {
+    if (!frame.players.A.score && !frame.players.B?.score) {
+      goal.textContent = "Move your paddle";
+      goal.dataset.kind = "opening";
+    } else if (frame.serve_ticks && snapshot && !newRound) {
       const scorer = frame.players.A.score > snapshot.players.A.score ? "A" : "B";
       goal.textContent = scorer === welcome.seat ? "You scored!" : "They scored!";
+      goal.dataset.kind = scorer === welcome.seat ? "win" : "loss";
     } else {
-      goal.textContent = "Goal!";
+      goal.textContent = "Next serve";
+      goal.dataset.kind = "opening";
     }
   }
   goal.hidden = frame.phase !== "RUNNING" || !frame.serve_ticks;
@@ -200,32 +214,32 @@ function showSnapshot(frame) {
   if (!ready) {
     ready = true;
     retryIndex = 0;
-    showError(matchError);
   }
-  if (frame.phase === "FINISHED" || !rematchActions.hidden) updateRematch();
+  if (frame.phase === "FINISHED") updateRematch(phaseChanged);
   tick.value = frame.tick;
   rink.update(frame, welcome.seat);
 }
 
-function stopRecovery(message) {
+function stopRecovery(message, title = "Room unavailable") {
   saveCredentials(null);
   lockLobby(false);
   if (welcome) {
     leave.textContent = "Back to lobby";
     if (snapshot?.phase !== "FINISHED") phase.textContent = "Connection closed";
   }
-  showError(welcome ? matchError : admissionError, message);
+  if (message) showProblem(title, message, Boolean(welcome));
+  else if (snapshot?.phase === "FINISHED") updateRematch(true);
 }
 
 function reconnect() {
   if (retryIndex === retryDelaysMs.length) {
-    stopRecovery("Could not reconnect. Start or join a new room.");
+    stopRecovery("Could not reconnect. Start or join a new room.", "Connection lost");
     return;
   }
   lockLobby(true, "Reconnecting…");
   if (welcome) {
     phase.textContent = "Reconnecting";
-    showError(matchError, "Connection lost. Trying to restore your seat.");
+    if (retryIndex === 0) showPause(true);
   }
   retryTimer = setTimeout(() => {
     retryTimer = null;
@@ -244,7 +258,7 @@ function enter(type, fields) {
   const resuming = type === "resume";
   let rejection;
   lockLobby(true, resuming ? "Reconnecting…" : "Connecting…");
-  if (!resuming) showError(admissionError);
+  if (!resuming) dismiss();
 
   connection.addEventListener("open", () => {
     if (socket === connection) send(connection, type, { ...fields, game: "hockey" });
@@ -256,12 +270,7 @@ function enter(type, fields) {
 
     if (frame.type === "welcome") showWelcome(frame);
     if (frame.type === "snapshot") showSnapshot(frame);
-    if (frame.type === "error") {
-      rejection = frame.reason;
-      if (!resuming || ready) {
-        showError(welcome ? matchError : admissionError, errors[rejection] ?? "The server rejected the request.");
-      }
-    }
+    if (frame.type === "error") rejection = frame.reason;
   });
   connection.addEventListener("close", (event) => {
     if (socket !== connection) return;
@@ -273,17 +282,18 @@ function enter(type, fields) {
     stopCountdown();
     if (welcome) inviteBox.hidden = true;
     if (event.code === 4001) {
-      stopRecovery("Your seat was restored in another connection.");
+      stopRecovery("Your seat was restored in another connection.", "Seat moved");
     } else if (resuming && (rejection === "unavailable" || rejection === "invalid")) {
       stopRecovery(staleRoom);
     } else if (rejection && rejection !== "busy") {
-      stopRecovery(errors[rejection] ?? "The server rejected the request.");
+      stopRecovery(errors[rejection] ?? "The server rejected the request.", errorTitles[rejection]);
     } else if (credentials && event.code === 1000) {
       stopRecovery(snapshot?.phase === "FINISHED" ? "" : staleRoom);
     } else if (credentials) {
       reconnect();
     } else {
-      stopRecovery(errors[rejection] ?? "Could not connect. Open the game from the server address and try again.");
+      stopRecovery(errors[rejection] ?? "Check your connection and try again.",
+        errorTitles[rejection] ?? "Connection failed");
     }
   });
 }
@@ -293,13 +303,14 @@ join.addEventListener("submit", (event) => {
   event.preventDefault();
   const inviteCode = code.value.trim().toUpperCase();
   if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/.test(inviteCode)) {
-    showError(admissionError, "Enter the eight-character invite code.");
     code.focus();
+    showProblem("Invalid invite", "Enter the eight-character invite code.");
     return;
   }
   enter("join", { code: inviteCode });
 });
 
+viewResult.addEventListener("click", () => updateRematch(true));
 rematch.addEventListener("click", () => {
   if (rematch.disabled || socket?.readyState !== WebSocket.OPEN) return;
   rematch.disabled = true;
@@ -321,6 +332,7 @@ byId("copy").addEventListener("click", async () => {
 });
 
 leave.addEventListener("click", () => {
+  dismiss();
   const previous = socket;
   socket = null;
   previous?.close();
@@ -344,8 +356,6 @@ leave.addEventListener("click", () => {
   code.value = "";
   copyStatus.textContent = "";
   leave.textContent = "Leave room";
-  showError(matchError);
-  showError(admissionError);
   lockLobby(false);
   create.focus();
 });

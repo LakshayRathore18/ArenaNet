@@ -1,6 +1,6 @@
 # Session handoff
 
-**Current checkpoint · The owner deployed 41a16d1 to Render. P3.9 collision and display fixes passed local checks. A manual code deploy and two-person verification are pending.**
+**Current checkpoint · P3.10 opening serve and room dialogs passed local checks. A manual Render deploy and two-person verification are pending.**
 
 - The owner authorized Phase 5 on 2026-12-30. The original Grid Duel Windows loopback baseline met the targets at ten simulated pairs in three trials. [Tracker](../TODO.md) · [Baseline](benchmarks/2026-12-30-loopback.md)
 - The Windows `.venv` is ready. The test servers have stopped. Use the [startup instructions](../README.md#run-locally). Playwright is separate under `tests/browser/`.
@@ -25,6 +25,14 @@ Replace the current checkpoint with the latest verified state. Append compact ev
 | Next action | One eligible task ID, prerequisite and first file to read |
 
 ## Implementation evidence
+
+### 2026-12-30 · P3.10 · Opening serve and notifications based on 9629e3b
+
+- The owner requested a playable first shot and prominent notifications for room problems, departures and results. Updated `app/hockey.py`, `app/room.py`, `web/app.js`, `web/rink.js`, `web/index.html`, `web/style.css` and new `web/notice.js`. Updated tests in `tests/test_hockey.py` and `tests/browser/browser.test.js`, ADR 009, architecture, tracker, README, roadmap, testing and interview notes.
+- The original idle opening scored on tick 25. Both opening and rematch assertions failed before the change. The server now allows a second of movement before the slower shot. Replayed `new_rink()` with `step(state, {})`. The opening rebound occurred on tick 58, the first goal on tick 186 and the final score was A 5–3 on tick 508. A player who moves out of the way can still concede the opening shot.
+- On Windows in the virtual environment, `python -m pytest -q tests/test_hockey.py --tb=short` passed 22 cases. `python -m pytest -q --tb=short` passed 129 with four opt-in skips. With `ARENA_RUN_LIVE=1` all 133 passed. `python -m ruff check .` and `python -m ruff format --check .` passed.
+- Ran `node --test tests/browser/browser.test.js` with Edge, measurement enabled and the simulated Render environment on a temporary loopback server as in P3.8. Corrected the browser test to check keyboard movement before moving the paddle away for scoring, and to dismiss the pause dialog before leaving. All 11 passed, including held inputs, opposite result screens, unavailable rooms, pause, recovery, forfeit and rematch. Inspected local Edge screenshots with synthetic states at 320×568, 360×680 and 850×510. The existing Uvicorn WebSocket deprecation warning remains.
+- No hosted deploy or physical phone run was performed. Next is **P3.4** after a manual service deploy. Follow the [human checks](TESTING.md#human-gate), verify the opening return and compare the final tick and scores from both perspectives before rematching.
 
 ### 2026-12-30 · P3.9 · Gameplay accuracy and synchronization based on 41a16d1
 

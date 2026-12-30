@@ -1,6 +1,6 @@
 # ArenaNet | Implementation tracker
 
-The owner authorized work through Phase 5 and the playtest follow-ups P3.5–P3.9. This file alone tracks task status. See the [roadmap](docs/ROADMAP.md) for task instructions and phase gates and [handoff](docs/HANDOFF.md) for evidence.
+The owner authorized work through Phase 5 and the playtest follow-ups P3.5–P3.10. This file alone tracks task status. See the [roadmap](docs/ROADMAP.md) for task instructions and phase gates and [handoff](docs/HANDOFF.md) for evidence.
 
 Use TODO, IN_PROGRESS, DONE or BLOCKED. Record a blocker and next action in handoff. Use DEFERRED only for an explicitly skipped elective phase. Mark DONE only after verification. Human play requires human evidence.
 
@@ -43,6 +43,7 @@ Use TODO, IN_PROGRESS, DONE or BLOCKED. Record a blocker and next action in hand
 | P3.7 | DONE | Replace the browser game with first-to-five air hockey and improve phone response and sync |
 | P3.8 | DONE | Prepare a free Render Blueprint and deployment guide for the two-device playtest |
 | P3.9 | DONE | Catch glancing hits, reconcile mobile movement near the puck and show optional timing stats |
+| P3.10 | DONE | Make the opening serve playable and add clear room and result pop-ups |
 
 ## P4 · Recovery and bounded failure
 

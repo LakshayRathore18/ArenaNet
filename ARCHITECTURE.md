@@ -42,6 +42,8 @@ For an optional [hosted playtest](README.md#deploy-a-render-playtest), Render ro
 
 ### Air hockey
 
+Every room and rematch starts with `new_rink()`. After the three-second countdown the server accepts paddle targets in RUNNING and holds the puck at center for 30 ticks. The opening velocity is (22, 240) units per second toward A. An untouched paddle returns this shot. Subsequent serves retain the shorter 21-tick hold and the original speed.
+
 The browser creates a [rink](app/hockey.py) 480 units wide and 720 high with origin at the top left. A defends the bottom and B defends the top. The server takes each seat's latest target at 30 Hz. The paddles start at (240,620) and (240,100), have radius 30 and move up to 1200 units per second toward the last accepted target. Clamp x to 62–418, A's y to 406–658 and B's y to 62–314. This reserves room for the puck at the rails and center.
 
 Four equal substeps per update bound relative travel to 17.5 units per substep. For each paddle, sweep the radius-16 puck in the paddle's moving frame. Find the first approaching contact at a center distance of 46, checking the starting half first. A tangent alone produces no impulse. Reflect relative velocity, cap speed at 900 and use the remaining substep for rebound travel. Push the puck clear if a faster paddle overtakes it. If both paddles pinch the rebound, hold it on the clear center line for that substep.
@@ -142,7 +144,9 @@ The browser derives `/ws` from the page address and chooses `ws` or `wss` to mat
 
 Interpolate the puck and both paddles together. Weight each new arrival interval by 25% and bound the blend to one or two ticks. Early updates start from the current interpolated positions. Skip the blend across goals, phase changes, gaps over two ticks or a change of more than 90 degrees in the puck's bearing from either paddle. Preview local input at paddle speed with a lead of at most 80 units and at most 70% of the remaining edge gap to the puck. Only the server can award a block or goal. After 250 ms without a fresh snapshot, restore confirmed positions and suspend input until fresh state arrives.
 
-Optional Stats shows the latest exact sequence acknowledgement time from up to eight recent sends and canvas draws per second. After a round, the Rematch button reflects connection and vote state from the latest snapshot. Leaving closes the socket, clears credentials and returns to the lobby. [Two-device setup](docs/TWO_DEVICE_DEMO.md)
+During the countdown, the browser tracks a held pointer or key locally. It sends only after RUNNING and discards released controls. The opening prompt and goal banners leave the rink interactive. Room errors, connection changes and final results use native dialogs. The server's PAUSED state allows recovery and a return to play dismisses the dialog. Only FINISHED declares an outcome. The result dialog lists the local score first, then the opponent's. Rematch availability follows connection and vote state.
+
+Optional Stats shows the latest exact sequence acknowledgement time from up to eight recent sends and canvas draws per second. Leaving closes the socket, clears credentials and returns to the lobby. [Two-device setup](docs/TWO_DEVICE_DEMO.md)
 
 After welcome the browser stores the code and token in the tab's `sessionStorage`. On reload or unexpected loss it tries resume immediately, then after 0.5, 1, 2 and 4 s between attempts. It preserves the last board during reconnect and waits for fresh state before sending input. It stops retrying on explicit replacement, unavailable or invalid seat, room closure, user exit or budget exhaustion. Reloading a waiting room can lose the invite if the server processed the creator's disconnect first.
 
