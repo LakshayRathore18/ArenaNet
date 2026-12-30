@@ -12,6 +12,8 @@ from app.protocol import (
     ErrorReason,
     FrameError,
     Join,
+    PaddleTarget,
+    Rematch,
     Request,
     Resume,
     Turn,
@@ -24,7 +26,7 @@ from app.room import Outbox, Room
 CONNECTION_CAPACITY = 256
 HANDSHAKE_SECONDS = 5.0
 SEND_SECONDS = 2.0
-TURNS_PER_SECOND = 30
+COMMANDS_PER_SECOND = 30
 REPLACED_CLOSE_CODE = 4001
 
 
@@ -66,24 +68,32 @@ async def _write(
 async def _read(socket: WebSocket, room: Room, peer: Outbox) -> None:
     totals = room.metrics.totals
     window_end = monotonic() + 1.0
-    turns = 0
+    commands = 0
     while True:
         frame = await _receive(socket)
         if peer.replaced:
             return
-        if not isinstance(frame, Turn):
+        if not isinstance(frame, (Turn, PaddleTarget, Rematch)):
             raise Rejected("invalid")
-        totals["turns_received"] += 1
+        if isinstance(frame, (Turn, PaddleTarget)):
+            totals["turns_received"] += 1
         now = monotonic()
         if now >= window_end:
             window_end = now + 1.0
-            turns = 0
-        turns += 1
-        if turns > TURNS_PER_SECOND:
-            totals["turns_rejected"] += 1
+            commands = 0
+        commands += 1
+        if commands > COMMANDS_PER_SECOND:
+            if isinstance(frame, (Turn, PaddleTarget)):
+                totals["turns_rejected"] += 1
             raise Rejected("rate_limited", 1013)
-        if not room.turn(peer, frame):
-            totals["turns_rejected"] += 1
+        submitted = (
+            room.turn(peer, frame)
+            if isinstance(frame, (Turn, PaddleTarget))
+            else room.vote_rematch(peer, frame.match_id)
+        )
+        if not submitted:
+            if isinstance(frame, (Turn, PaddleTarget)):
+                totals["turns_rejected"] += 1
             if room.closed.is_set():
                 return
             raise Rejected("busy", 1013)
@@ -181,14 +191,14 @@ class Gateway:
                 async with asyncio.timeout(HANDSHAKE_SECONDS):
                     frame = await _receive(socket)
                     if isinstance(frame, Create):
-                        created = self.registry.create(peer)
+                        created = self.registry.create(peer, frame.game)
                         if not isinstance(created, Room):
                             raise Rejected(created, 1013)
                         room = created
                         accepted = room.created
                     elif isinstance(frame, (Join, Resume)):
                         room = self.registry.find(frame.code)
-                        if room is None:
+                        if room is None or room.game != frame.game:
                             raise Rejected("unavailable")
                         token = frame.token if isinstance(frame, Resume) else None
                         result = await room.admit(peer, token=token)

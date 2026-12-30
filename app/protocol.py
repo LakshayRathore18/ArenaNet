@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
+from app import hockey
 from app.game import WIDTH, Direction, GameState, Player, Seat
 
 VERSION = 1
@@ -15,7 +16,11 @@ CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_LENGTH = 8
 TOKEN_LENGTH = 43  # token_urlsafe(32) without padding
 MAX_SEQUENCE = 2_147_483_647
+type MatchId = Annotated[
+    str, Field(pattern=r"^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$")
+]
 
+type Game = Literal["grid", "hockey"]
 type Phase = Literal["WAITING", "COUNTDOWN", "RUNNING", "PAUSED", "FINISHED"]
 type ErrorReason = Literal["invalid", "unavailable", "full", "busy", "rate_limited"]
 
@@ -26,15 +31,18 @@ class ClientFrame(BaseModel):
 
 
 class Create(ClientFrame):
+    game: Game = "grid"
     type: Literal["create"]
 
 
 class Join(ClientFrame):
+    game: Game = "grid"
     type: Literal["join"]
     code: str = Field(pattern=rf"^[{CODE_ALPHABET}]{{{CODE_LENGTH}}}$")
 
 
 class Resume(ClientFrame):
+    game: Game = "grid"
     type: Literal["resume"]
     code: str = Field(pattern=rf"^[{CODE_ALPHABET}]{{{CODE_LENGTH}}}$")
     token: str = Field(pattern=rf"^[A-Za-z0-9_-]{{{TOKEN_LENGTH}}}$")
@@ -44,9 +52,23 @@ class Turn(ClientFrame):
     type: Literal["turn"]
     seq: int = Field(ge=1, le=MAX_SEQUENCE)
     dir: Direction
+    match_id: MatchId | None = None
 
 
-type Request = Create | Join | Resume | Turn
+class PaddleTarget(ClientFrame):
+    type: Literal["paddle"]
+    seq: int = Field(ge=1, le=MAX_SEQUENCE)
+    match_id: MatchId
+    x: int = Field(ge=0, le=hockey.WIDTH)
+    y: int = Field(ge=0, le=hockey.HEIGHT)
+
+
+class Rematch(ClientFrame):
+    type: Literal["rematch"]
+    match_id: MatchId
+
+
+type Request = Create | Join | Resume | Turn | PaddleTarget | Rematch
 
 FRAME = TypeAdapter(Annotated[Request, Field(discriminator="type")])
 
@@ -93,7 +115,7 @@ class SeatStatus:
 @dataclass(frozen=True)
 class MatchOutcome:
     winner: Seat | None
-    reason: Literal["collision", "limit", "forfeit", "abandoned"]
+    reason: Literal["collision", "limit", "goals", "forfeit", "abandoned"]
 
 
 def _player(player: Player, status: SeatStatus) -> dict[str, object]:
@@ -108,17 +130,51 @@ def _player(player: Player, status: SeatStatus) -> dict[str, object]:
     }
 
 
+def _paddle(player: hockey.Paddle, status: SeatStatus) -> dict[str, object]:
+    return {
+        "x": round(player.x, 2),
+        "y": round(player.y, 2),
+        "score": player.score,
+        "connected": status.connected,
+        "ack": status.ack,
+    }
+
+
 def snapshot(
     match_id: str,
     rev: int,
     phase: Phase,
     remaining_ms: int | None,
-    board: GameState,
+    board: GameState | hockey.Rink,
     seats: Mapping[Seat, SeatStatus],
     outcome: MatchOutcome | None,
+    *,
+    previous_match_id: str | None = None,
+    rematch_ready: tuple[Seat, ...] = (),
 ) -> str:
     claimed_b = "B" in seats
-    cells = board.occupied if claimed_b else board.occupied - {board.b.position}
+    round_fields: dict[str, object] = {}
+    if isinstance(board, hockey.Rink):
+        players = {
+            "A": _paddle(board.a, seats["A"]),
+            "B": _paddle(board.b, seats["B"]) if claimed_b else None,
+        }
+        round_fields.update(
+            game="hockey",
+            puck={"x": round(board.puck.x, 2), "y": round(board.puck.y, 2)},
+            serve_ticks=board.serve_ticks,
+        )
+    else:
+        players = {
+            "A": _player(board.a, seats["A"]),
+            "B": _player(board.b, seats["B"]) if claimed_b else None,
+        }
+        cells = board.occupied if claimed_b else board.occupied - {board.b.position}
+        round_fields["occupied"] = sorted(y * WIDTH + x for x, y in cells)
+    if previous_match_id is not None:
+        round_fields["previous_match_id"] = previous_match_id
+    if rematch_ready:
+        round_fields["rematch_ready"] = rematch_ready
     return _encode(
         "snapshot",
         match_id=match_id,
@@ -126,12 +182,9 @@ def snapshot(
         phase=phase,
         tick=board.tick,
         remaining_ms=remaining_ms,
-        players={
-            "A": _player(board.a, seats["A"]),
-            "B": _player(board.b, seats["B"]) if claimed_b else None,
-        },
-        occupied=sorted(y * WIDTH + x for x, y in cells),
+        players=players,
         outcome=None
         if outcome is None
         else {"winner": outcome.winner, "reason": outcome.reason},
+        **round_fields,
     )

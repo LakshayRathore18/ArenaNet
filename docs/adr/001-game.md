@@ -1,5 +1,7 @@
 # 001 · A simultaneous grid duel
 
+Superseded for browser play by [009](009-air-hockey.md). These rules still describe the original v1 workload.
+
 **Accepted for Phase 1 game rules** · Owner authorization on 2026-12-30 · [Game contract](../../ARCHITECTURE.md#deterministic-rules)
 
 **Problem.** The demo needs genuine time pressure, a decision two clients might disagree about and a result an interviewer can verify. A solo developer should be able to test it without rendering.

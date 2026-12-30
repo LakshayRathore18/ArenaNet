@@ -30,7 +30,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     app = FastAPI(title="ArenaNet", lifespan=lifespan)
     app.state.ready = False
-    origins = getenv("ARENA_ALLOWED_ORIGINS", DEFAULT_ORIGIN)
+    on_render = getenv("RENDER") == "true"
+    default_origin = getenv("RENDER_EXTERNAL_URL", "") if on_render else DEFAULT_ORIGIN
+    origins = getenv("ARENA_ALLOWED_ORIGINS", default_origin)
     app.state.allowed_origins = frozenset(
         origin.strip() for origin in origins.split(",") if origin.strip()
     )
@@ -56,6 +58,9 @@ def create_app() -> FastAPI:
 
     @app.get("/metrics", include_in_schema=False)
     async def metrics(request: Request) -> JSONResponse:
+        if on_render:
+            # A reverse proxy can appear as a local client.
+            raise HTTPException(status_code=404)
         try:
             loopback = (
                 request.client is not None

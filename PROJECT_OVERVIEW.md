@@ -1,34 +1,23 @@
 # ArenaNet | Project overview
 
-Two browsers can create, join and play a full match through the local server. The page renders complete snapshots from the WebSocket connection and can recover its seat after a refresh during play. A match also runs directly in Python for rules testing. The server passed the local ten-pair workload across three trials. The two-person LAN playtest is pending. [Play instructions](README.md#play-in-the-browser) · [Loopback baseline](docs/benchmarks/2026-12-30-loopback.md) · [Task tracker](TODO.md)
+Two browsers can create, join and play a full match through the local server. The page renders complete snapshots from the WebSocket connection and can recover its seat after a refresh during play. A match also runs directly in Python for rules testing. The original Grid Duel server passed the local ten-pair workload across three trials. The two-person LAN playtest is pending. [Play instructions](README.md#play-in-the-browser) · [Loopback baseline](docs/benchmarks/2026-12-30-loopback.md) · [Task tracker](TODO.md)
 
 ## What you will show
 
-Open the application on two laptops. One person creates a private Grid Duel room and reads out the invite code. The other joins. After a countdown each player steers a moving marker, leaving a permanent trail. Stay alive longer than your opponent. If both enter the same empty square, both crash and the game ends in a draw.
+Open the application on two devices, such as a laptop and a phone. One person creates a private Air Hockey room and shares the invite code. The other joins. Drag a paddle or use the keyboard to defend the near goal. First to five wins. Both players can choose Rematch in the same room. Refresh one screen mid-round to demonstrate recovery.
 
-Each browser can see a different instant of the match. One server takes both turns, checks both moves against the same board, and sends one verdict to both screens. A second room can be playing independently. Refresh one screen mid-round to demonstrate recovery.
+Each player sees a rotated view of the same rink relative to the other. A phone previews its own drag while the server validates movement, simulates collisions and sends one result to both screens.
 
 FocusTube and Devanagari Multi-OCR already demonstrate application and ML work. ArenaNet gives you a concrete way to discuss ordering, timing, network failures and capacity under load. Every visible feature should make one of these engineering questions easier to explore.
 
-## Why this game
+## Follow one shot
 
-| Candidate | Engineering value | Cost or limitation |
-| --- | --- | --- |
-| Turn-based board game | Clear validation and session handling | Little pressure on timing or continuous synchronization |
-| Paddle rally | Real-time movement with a tiny state | Fast ball collisions and smoothing can dominate the demo |
-| Top-down shooter | Rich latency and fairness questions | Aiming, hit detection, prediction and artwork expand scope |
-| Grid Duel | Simultaneous moves, fixed deadlines and visible disagreements | Coarse motion, growing snapshots and an unforgiving first round |
+1. The browser sends the latest paddle target with a sequence number and match ID. Its socket identifies the seat.
+2. At 30 Hz the room advances both paddles and the puck. Four substeps check impacts against moving paddles and rails. Only the server can score a goal.
+3. A full snapshot gives both browsers the tick, paddle positions, puck, scores and consumed sequences. A slow screen can skip a picture without losing the next update.
+4. Both clients interpolate the puck and opponent at display cadence. A lost connection pauses play and allows the same tab to recover. [Game decision](docs/adr/009-air-hockey.md)
 
-A small finite board makes the cost of sending the whole state easy to measure. The game needs two colors, distinct head shapes and keyboard controls. There is no physics engine, AI opponent, asset pipeline or GPU requirement.
-
-## Follow one turn
-
-1. Browser A sends a direction and sequence number over its open WebSocket. The server knows the seat from the connection.
-2. The room keeps the latest valid turn for each player. Every 100 ms of active play it computes both moves together. A late message waits for the next available step.
-3. The server sends a complete board with a tick number and the sequence numbers consumed. If a slow screen misses an intermediate picture, the next picture still makes sense.
-4. Both browsers draw the board. The server alone ends the round. If enabled, PostgreSQL stores a short result after play.
-
-FastAPI serves the page and accepts connections. Uvicorn runs one Python process. Asyncio lets rooms take turns on one event loop while sockets wait for data. The benchmark tracks timing as the number of rooms rises. At the highest tested tier, peak occupancy reached 70 of 100 room slots and the simulation step p99 stayed in the at-most-1 ms bucket. [Loopback baseline](docs/benchmarks/2026-12-30-loopback.md)
+FastAPI serves the page and accepts connections. Uvicorn runs one Python process. Asyncio lets rooms take turns on one event loop while sockets wait for data. The original grid benchmark tracks timing as the number of rooms rises. At the highest tested tier, peak occupancy reached 70 of 100 room slots and the simulation step p99 stayed in the at-most-1 ms bucket. [Loopback baseline](docs/benchmarks/2026-12-30-loopback.md)
 
 ## Scope and stopping points
 

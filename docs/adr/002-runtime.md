@@ -4,7 +4,9 @@
 
 **Problem.** Each extra runtime adds setup, debugging and integration work. The student knows C++ and wants hands-on backend experience with FastAPI. The project must run offline after setup.
 
-**Choice.** Python 3.12, FastAPI, Uvicorn with WebSocket support, asyncio and strict message validation. Serve the browser assets from the application. Keep modules for network, room lifecycle and game rules in one process. Develop in WSL2 with a virtual environment, retaining a native Windows launch option. Docker is useful for the optional database. No GPU, external API or hosted service.
+**Choice.** Python 3.12, FastAPI, Uvicorn with WebSocket support, asyncio and strict message validation. Serve the browser assets from the application. Keep modules for network, room lifecycle and game rules in one process. Develop in WSL2 with a virtual environment, retaining a native Windows launch option. Docker is useful for the optional database. Local play requires no GPU, external API or hosted service.
+
+**P3.8 amendment adopted 2026-12-30.** The owner requested a Render playtest after reporting phone freezes on the LAN. Keep the same app on one free [Render web service](https://render.com/docs/websocket) with one worker. [Vercel Functions](https://vercel.com/docs/functions/websockets) can split a pair across instances, which would require changing room ownership. The hosted demo gives both players one HTTPS address. It adds internet latency, cold starts and room loss on deploy. Compare two-device play before attributing a freeze to hosting. Revisit if the hosted process repeatedly misses deadlines.
 
 | Candidate | Why it is plausible | Why defer it |
 |---|---|---|

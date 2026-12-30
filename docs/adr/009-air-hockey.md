@@ -1,0 +1,9 @@
+# 009 · Air hockey on a phone and laptop
+
+**Adopted for P3.7 · 2026-12-30** · The owner reported lag and slow synchronization on a phone and selected drag-controlled air hockey, first to five. This supersedes [001](001-game.md) for browser play and the snapshot-only drawing rule in [003](003-wire.md).
+
+**Evidence and alternatives.** Grid Duel accepts input on click and displays discrete 100 ms steps. Its [loopback baseline](../benchmarks/2026-12-30-loopback.md) measures the earlier game. Wi-Fi delay on the owner's phone is unknown. Smoothing the grid alone would retain its abrupt crashes. A tap race or turn-based board would lose continuous paddle control.
+
+**Choice.** Use a 30 Hz authoritative rink with four collision substeps per tick, full replaceable snapshots and the existing room, reconnect and rematch paths. Send bounded paddle targets. Preview the local paddle at display cadence and interpolate recent server positions for the opponent and puck. Stop preview on stale data. Both players defend the near goal. The server alone decides hits and goals. Preserve the original v1 messages for existing clients and benchmarks. The browser explicitly requests hockey on admission.
+
+**Costs and review.** More frequent snapshots cost CPU and bandwidth. Local preview can disagree briefly with a server hit. Compare input to local draw and acknowledged position, test a stalled stream and compare both terminal states. Revisit if the two-device check shows persistent correction jumps, missed hits or room overruns. [Verification](../TESTING.md#browser-checks)

@@ -4,6 +4,10 @@ For local setup and verification see the [README](../README.md#run-locally) and 
 
 ## Deterministic fixtures
 
+For the browser game run `python -m pytest -q tests/test_hockey.py`. Verify target bounds, input ordering, rail rebounds, moving strikes, goal reset, five-goal freeze, stale messages and rematch. With idle paddles B wins 5–4 on tick 393.
+
+### Original Grid Duel workload
+
 Run `python -m pytest -q tests/test_game.py` for [the Phase 1 tests](../tests/test_game.py). They compare every state for seeds 7, 42 and 101 under reversed input order and exchanged player seats, including the winner. The turn selection and acknowledgement fixture below belongs to the Phase 2 room tests. Number moves from 1. Apply listed turns just before the numbered move. Never advance a finished game.
 
 | Fixture | Input | Expected result |
@@ -44,20 +48,24 @@ Enable `ARENA_RUN_LIVE=1` to exercise real TCP connections and transport setting
 
 ## Browser checks
 
-The browser tests use independent Playwright contexts against one running server. They cover invitation copying and its manual fallback, create and join, an extra joiner, malformed or unknown invites, keyboard steering, a shared terminal board, disconnect and rematch. They also refresh a seat during countdown and play and compare the restored board with the paused one. Mocked sockets exercise stale or foreign snapshots, key repeats, a stopped stream and retry after unexpected loss. [Browser tests](../tests/browser/browser.test.js) · [Run instructions](../README.md#run-the-browser-tests)
+The browser tests use independent Playwright contexts against a running server. They check invites and errors, mouse and keyboard control, a touch drag on a rotated rink, small portrait and landscape layouts, shared scores and terminal state, same-room rematch, forfeit, replacement and refresh. A mocked socket checks movement before acknowledgement, stale revision rejection and stopping after a stalled feed. Set `ARENA_BROWSER_MEASURE=1` to time focused keydown and emulated pointerdown through the first movement draw and first acknowledged draw. [Browser tests](../tests/browser/browser.test.js) · [Run instructions](../README.md#run-the-browser-tests)
 
 ## Human gate
 
-Use **two people with two independently focused browsers**, preferably laptops with keyboards. Sharing keyboard focus between windows is unreliable. Follow the [two-device guide](TWO_DEVICE_DEMO.md) to set the server origin, verify the connection and remove the temporary firewall rule if needed.
+Use **two people with two independently focused browsers**. A laptop and a phone can play together using keyboard and touch controls. Follow the [two-device guide](TWO_DEVICE_DEMO.md) to set the server origin, verify the connection and remove the temporary firewall rule if needed.
 
 1. A creates a room and shares just the code. B joins. Confirm seat labels, countdown and sides. A third independent context must fail to join.
-2. Have each human make a visible turn. Confirm the other person sees it. Compare terminal tick, winner and reason. Create a new room, swap who creates and repeat.
+2. Have each human move the paddle visibly. Confirm the other person sees it. Compare terminal tick, score, winner and reason. Both people select Rematch and verify a fresh round with the same seats.
 3. At P4/P7 also reload during play, verify pause and restoration, then intentionally disconnect long enough to forfeit in a fresh round. Compare the final verdict wherever available. Exercise a second room concurrently with a scripted pair if necessary.
 4. Record in the handoff the revision, date, two device/browser versions, network, actions, observed results and failures. Redact credentials. Use participant labels only. A recording is optional. No human availability means P3.4 is BLOCKED, even if all synthetic tests pass.
 
+## Hosted playtest checks
+
+Run `python -m pytest -q tests/test_render.py` to check the assigned HTTPS origin, rejection of other origins, missing URL, explicit override and hidden metrics behind a loopback proxy. These use simulated environment variables. After [deployment](../README.md#deploy-a-render-playtest) check the public page, 200 from `/healthz`, 404 from `/metrics` and a live create and join on two devices. Compare phone steering on Wi-Fi and mobile data in separate games. Record freezes and the terminal tick, score, winner and rematch separately from automated results.
+
 ## P5 measurement contract
 
-Use a separate driver process on loopback. No database, reload, debugger or unrelated heavy jobs. Keep server and driver measurements distinct. A colocated test shares CPU and omits internet travel time.
+The following workload measures the original Grid Duel protocol. Use a separate driver process on loopback. No database, reload, debugger or unrelated heavy jobs. Keep server and driver measurements distinct. A colocated test shares CPU and omits internet travel time.
 
 **Target** · Maintain 10 pairs of simulated players for a five-minute measurement window, continuously creating fresh rooms after terminal states. Seek p95 active tick lateness ≤20 ms and p95 send-to-exact-ack ≤200 ms in each of three trials. Require zero divergent shared revisions and zero contradictory outcomes. Compare at least one shared running revision and the terminal board for every completed healthy pair. Flag missing evidence. Require ≥99% of scheduled legal probes sent during stable running windows to receive an exact ack within 1 s, and report unsent probes separately. Treat a missed performance target as a result to investigate. Never waive a consistency failure.
 
@@ -66,7 +74,7 @@ Use a separate driver process on loopback. No database, reload, debugger or unre
 1. Prove one complete match and the comparator first. Run 1, 5 and 10 pairs in separate trials. Stagger pairs over the first 5 s. Warm up 30 s, measure 300 s, stop creating rooms and drain. Repeat each tier three times with the same documented seed list. Clear the server between trials or verify full cleanup. Keep each measured window separate.
 2. Each pair creates and joins, waits for RUNNING, sends a legal straight probe every 400 ms starting 200 ms after observing RUNNING and turns once instead of going straight at the fourth probe. A turns north and B south. Continue in the new direction until terminal. Close both sockets on receipt of final state and create a fresh pair immediately. Use a seed for pair start jitter. Lost or delayed packets may change game endings. Record actual outcomes. For a separate stress case use a higher input rate or slow consumer, changing one factor at a time.
 3. Schedule probes by the driver's monotonic clock independently of replies. Log late or skipped sends without catch-up bursts. Report actual concurrent connected, countdown, running, paused and retained rooms over time. The fixed-pair test slows its rematch rate when the server slows. It is a closed workload. Twenty connected players need not be twenty moving players. Never call this an arrival-rate capacity test.
-4. A finished room occupies a slot for 30 s. Estimate total slots as current pairs plus completions in the last 30 s. At 10 pairs finishing every 5 s that would be about 70 slots, an illustrative calculation. Rejects at the configured 100-room cap measure that policy. Separate them from CPU saturation. If the driver falls behind or the desired pairs cannot be maintained, publish the shortfall and repeat after diagnosing it.
+4. The benchmark driver creates a new room per round, so each finished room occupies a slot for 30 s. Estimate total slots for that workload as current pairs plus completions in the last 30 s. At 10 pairs finishing every 5 s that would be about 70 slots, an illustrative calculation. Browser rematches reuse the current slot. Rejects at the configured 100-room cap measure that policy. Separate them from CPU saturation. If the driver falls behind or the desired pairs cannot be maintained, publish the shortfall and repeat after diagnosing it.
 5. Rehearse failure trials separately from healthy runs. If needed, compare one change against baseline using identical thresholds, seeds, versions, topology, warmup and durations. Alternate order, include all runs, compare paired percentiles and resource cost. Retain the simpler version if benefit falls within run-to-run variation.
 
 **Measurements**
@@ -91,11 +99,11 @@ On Windows with `.venv` installed, run `& ./tools/benchmark.ps1 -Output .bench/p
 
 For the focused recovery drill, set `ARENA_RUN_LIVE=1` and run `python -m pytest -q -s tests/test_live.py -k 'resume or heartbeat'`. The tests report elapsed times on the surviving client's clock and remaining grace from the pause snapshot. The normal-close trial times resume on an already opened socket. The heartbeat trial includes opening the replacement socket.
 
-For the keyboard response proxy, start the normal server, set `ARENA_BROWSER_CHANNEL=msedge` and `ARENA_BROWSER_MEASURE=1`, then run `node --test --test-name-pattern='measure keydown' tests/browser/browser.test.js`. The probe captures keydown in the focused browser and stops after the Canvas draw with the exact seat acknowledgement. It measures browser code through the draw call. The physical display and a human's input are outside this measurement.
+For the current air hockey response proxy, start the normal server, set `ARENA_BROWSER_CHANNEL=msedge` and `ARENA_BROWSER_MEASURE=1`, then run `node --test --test-name-pattern='measure focused' tests/browser/browser.test.js`. The probe captures keydown or emulated touch pointerdown and records the first canvas draw with movement and the first draw with an acknowledged target. It measures browser code through the draw call. The physical display and a human's input are outside this measurement.
 
 ## Results register
 
-The 2026-12-30 Windows loopback baseline covers nine five-minute windows at 1, 5 and 10 requested pairs. The report includes the machine, source manifest, raw evidence archive and reproduction commands. [Loopback baseline](benchmarks/2026-12-30-loopback.md)
+The [2026-12-30 air hockey check](HANDOFF.md#implementation-evidence) records one simulated phone and keyboard pair on loopback. The 2026-12-30 Windows Grid Duel baseline covers nine five-minute windows at 1, 5 and 10 requested pairs. The report includes the machine, source manifest, raw evidence archive and reproduction commands. [Loopback baseline](benchmarks/2026-12-30-loopback.md)
 
 - Record revision and dirty state, date, CPU model and core count, RAM, OS and WSL limits, Python and package versions, browser where relevant, transport settings, workers, log level, storage state, driver host and network.
 - Include exact setup and trial commands, seeds, warmup, windows, actual concurrency over time, sample counts, percentiles, throughput, CPU and memory, recovery outcomes, correctness failures and excluded samples with reasons.

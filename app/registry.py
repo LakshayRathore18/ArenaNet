@@ -9,7 +9,7 @@ from time import monotonic
 from uuid import uuid4
 
 from app.metrics import Metrics
-from app.protocol import CODE_ALPHABET, CODE_LENGTH, ErrorReason
+from app.protocol import CODE_ALPHABET, CODE_LENGTH, ErrorReason, Game
 from app.room import Outbox, Room
 
 ROOM_CAPACITY = 100
@@ -37,7 +37,7 @@ class Registry:
         self.accepting = True
         self.metrics = Metrics()
 
-    def create(self, connection: Outbox) -> Room | ErrorReason:
+    def create(self, connection: Outbox, game: Game = "grid") -> Room | ErrorReason:
         if not self.accepting or len(self.rooms) >= self._capacity:
             return "busy"
 
@@ -48,6 +48,7 @@ class Registry:
                     str(uuid4()),
                     code,
                     connection,
+                    game=game,
                     clock=self._clock,
                     metrics=self.metrics,
                 )

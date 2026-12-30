@@ -11,5 +11,7 @@ The owner adopted [002](002-runtime.md) in Phase 0 and [001](001-game.md) in Pha
 | [005](005-sessions.md) | How do players meet, authenticate and recover? | Join failures, recovery drills and threat model |
 | [006](006-storage.md) | What needs to survive a restart? | Demand for history and acceptable result loss |
 | [007](007-scale.md) | When should we add infrastructure? | Repeated capacity limit and demonstrated demand |
+| [008](008-rematch.md) | How do two players start another round? | Human playtest and demand for previous results |
+| [009](009-air-hockey.md) | How can a phone control real-time air hockey? | Local response, server acknowledgements and two-device play |
 
 For a new record, use the next unused number and a short title. Include status and date, problem and constraints, considered alternatives, choice and rationale, reasons to reject each alternative, benefits, costs and scaling limits, evidence links and an observable reconsideration condition. Record who approved it and when. If a choice changes after acceptance, retain the old record, mark it superseded and cross-link its successor. Update the contract, task dependencies and tests together. Routine refactors need no ADR.

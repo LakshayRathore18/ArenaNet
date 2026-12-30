@@ -22,10 +22,12 @@ MATCH_ID = "00000000-0000-4000-8000-000000000001"
         {"v": 1, "type": "join", "code": "ABCD2345"},
         {"v": 1, "type": "resume", "code": "ABCD2345", "token": "A" * 43},
         {"v": 1, "type": "turn", "seq": 2_147_483_647, "dir": "N"},
+        {"v": 1, "type": "turn", "seq": 1, "dir": "S", "match_id": MATCH_ID},
+        {"v": 1, "type": "rematch", "match_id": MATCH_ID},
     ],
 )
 def test_valid_input_round_trip(frame):
-    assert parse_frame(json.dumps(frame)).model_dump() == frame
+    assert parse_frame(json.dumps(frame)).model_dump(exclude_unset=True) == frame
 
 
 @pytest.mark.parametrize(
@@ -45,6 +47,8 @@ def test_valid_input_round_trip(frame):
         '{"v":1,"type":"join","code":"ABCD0234"}',
         '{"v":1,"type":"join","code":"abcd2345"}',
         '{"v":1,"type":"join","code":"ABCD2345\u005cn"}',
+        '{"v":1,"type":"rematch"}',
+        '{"v":1,"type":"rematch","match_id":"not-a-uuid"}',
     ],
 )
 def test_malformed_or_unsupported_input(raw):
@@ -65,6 +69,7 @@ def test_malformed_or_unsupported_input(raw):
         {"x": 3, "y": 6},
         {"score": 100},
         {"seat": "B"},
+        {"match_id": "52"},
     ],
 )
 def test_untrusted_turn(extra):

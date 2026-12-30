@@ -78,46 +78,115 @@ function watchBoard(page) {
   return () => last;
 }
 
-test("both players steer and render the same terminal board", { timeout: 20000 }, async (t) => {
+test("mouse and keyboard players see the same moving paddles", { timeout: 15000 }, async (t) => {
   const host = await newPage(t, { viewport: { width: 1280, height: 720 } });
   const guest = await newPage(t);
   const hostBoard = watchBoard(host);
   const guestBoard = watchBoard(guest);
-  const roomCode = await createRoom(host);
-  await joinRoom(guest, roomCode);
+  await joinRoom(guest, await createRoom(host));
   await host.locator("#countdown").waitFor();
-  await Promise.all([host, guest].map((page) =>
+  await Promise.all([host, guest].map(page =>
     page.getByRole("heading", { name: "Round in progress" }).waitFor()
   ));
-  await Promise.all([host.keyboard.press("ArrowUp"), guest.keyboard.press("s")]);
-  await Promise.all([host, guest].map((page) =>
-    page.getByRole("heading", { name: "Round finished" }).waitFor()
-  ));
-  const state = hostBoard();
-  assert.equal(state.players.A.dir, "N");
-  assert.equal(state.players.B.dir, "S");
-  assert.equal(state.players.A.ack, 1);
-  assert.equal(state.players.B.ack, 1);
-  assert.deepEqual(state, guestBoard());
-  assert.equal(await tick(host), String(state.tick));
-  assert.equal(await tick(host), await tick(guest));
-  assert.equal(await screen(host), await screen(guest));
   const board = await host.locator("#board").boundingBox();
-  assert.ok(board.y >= 0 && board.y + board.height <= 720, "the full board fits the viewport");
-  assert.match(await host.locator("#match-status").textContent(), /Collision/);
+  assert.ok(board.y >= 0 && board.y + board.height <= 720);
+  await host.mouse.move(board.x + board.width / 2, board.y + board.height * .85);
+  await host.mouse.down();
+  await host.mouse.move(board.x + board.width * .2, board.y + board.height * .75, { steps: 8 });
+  await host.mouse.up();
+  await guest.keyboard.press("d");
+  await guest.waitForFunction(() => Number(document.querySelector("#tick").value) >= 24);
+  for (const last of [hostBoard, guestBoard]) {
+    const { A, B } = last().players;
+    assert.ok(A.ack > 0 && B.ack > 0 && B.x < 240);
+    assert.ok(Math.abs(A.x - 96) <= 1 && Math.abs(A.y - 540) <= 1);
+  }
 });
 
-test("the renderer ignores stale or foreign boards and never simulates movement", { timeout: 15000 }, async (t) => {
-  const page = await newPage(t, { viewport: { width: 390, height: 844 } });
+test("a phone drags, scores and rematches against a keyboard player", { timeout: 36000 }, async (t) => {
+  const host = await newPage(t);
+  const phone = await newPage(t, {
+    viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true,
+  });
+  const hostBoard = watchBoard(host);
+  const phoneBoard = watchBoard(phone);
+  const targets = [];
+  let connections = 0;
+  phone.on("websocket", (ws) => {
+    connections++;
+    ws.on("framesent", ({ payload }) => {
+      const frame = JSON.parse(payload);
+      if (frame.type === "paddle") targets.push(frame);
+    });
+  });
+  await joinRoom(phone, await createRoom(host));
+  await phone.getByRole("heading", { name: "Get ready" }).waitFor();
+  for (const [width, height] of [[568, 320], [320, 568]]) {
+    await phone.setViewportSize({ width, height });
+    const board = await phone.locator("#board").boundingBox();
+    assert.ok(board.y >= 0 && board.y + board.height <= height, JSON.stringify(board));
+    assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), width);
+    await phone.touchscreen.tap(board.x + board.width / 2, board.y + board.height * .8);
+    assert.deepEqual(targets, []);
+  }
+  await phone.getByRole("heading", { name: "Round in progress" }).waitFor();
+  const board = await phone.locator("#board").boundingBox();
+  const session = await phone.context().newCDPSession(phone);
+  const touch = (type, fraction) => session.send("Input.dispatchTouchEvent", {
+    type, touchPoints: fraction ? [{ x: board.x + board.width * fraction, y: board.y + board.height * .85 }] : [],
+  });
+  await touch("touchStart", .5);
+  for (let i = 1; i <= 16; i++) await touch("touchMove", .5 + i * .02);
+  await touch("touchEnd");
+  await host.keyboard.press("ArrowUp");
+  await phone.waitForFunction(() => Number(document.querySelector("#tick").value) > 40);
+  assert.ok(targets.length >= 2 && targets.length < 17);
+  assert.ok(Math.abs(targets.at(-1).x - 86) < 2);
+  assert.equal(phoneBoard().players.B.ack, targets.at(-1).seq);
+  assert.equal(hostBoard().players.B.x, targets.at(-1).x);
+  assert.ok(hostBoard().players.A.y < 620);
+  await Promise.all([host, phone].map(page =>
+    page.getByRole("heading", { name: "Round finished" }).waitFor({ timeout: 20000 })
+  ));
+  const first = phoneBoard();
+  assert.deepEqual(first, hostBoard());
+  assert.equal(first.outcome.reason, "goals");
+  assert.equal(first.players[first.outcome.winner].score, 5);
+  assert.equal(await screen(host), await screen(phone));
+  assert.equal(await tick(phone), await tick(host));
+  assert.equal(await phone.locator("#score-b").textContent(), String(first.players.B.score));
+  const rematch = phone.getByRole("button", { name: "Rematch" });
+  await rematch.tap();
+  await host.getByText("The other player is ready for a rematch.").waitFor();
+  assert.equal(await rematch.isDisabled(), true);
+  await host.getByRole("button", { name: "Rematch" }).click();
+  await phone.getByRole("heading", { name: "Get ready" }).waitFor();
+  assert.equal(await tick(phone), "0");
+  assert.equal(connections, 1);
+  assert.equal(phoneBoard().previous_match_id, first.match_id);
+  assert.equal(phoneBoard().players.B.score, 0);
+  await phone.getByRole("heading", { name: "Round in progress" }).waitFor();
+  const nextBoard = await phone.locator("#board").boundingBox();
+  await phone.touchscreen.tap(nextBoard.x + nextBoard.width * .1, nextBoard.y + nextBoard.height * .8);
+  const tapTick = phoneBoard().tick;
+  await host.waitForFunction((tick) => Number(document.querySelector("#tick").value) >= tick + 12, tapTick);
+  assert.equal(targets.at(-1).match_id, phoneBoard().match_id, "new paddle target on rematch");
+  assert.equal(hostBoard().players.B.ack, 1, JSON.stringify({ tapTick, tick: hostBoard().tick,
+    sent: targets.at(-1).seq, ack: phoneBoard().players.B.ack, peer: hostBoard().players.B.ack }));
+  assert.ok(hostBoard().players.B.x > 400);
+});
+
+test("local preview works before ack, rejects stale frames and stops on a stalled feed", async (t) => {
+  const page = await newPage(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await page.clock.install();
   let server;
-  const turns = [];
+  const inputs = [];
   const game = {
-    v: 1, type: "snapshot", match_id: "client-test-match", rev: 4, phase: "RUNNING",
-    tick: 2, remaining_ms: null, occupied: [189, 190, 460, 461], outcome: null,
+    v: 1, type: "snapshot", game: "hockey", match_id: "client-test-match", rev: 4, phase: "RUNNING",
+    tick: 2, remaining_ms: null, puck: { x: 240, y: 340 }, outcome: null, serve_ticks: 0,
     players: {
-      A: { x: 4, y: 6, dir: "E", connected: true, crashed: false, ack: 0 },
-      B: { x: 26, y: 14, dir: "W", connected: true, crashed: false, ack: 0 },
+      A: { x: 240, y: 620, score: 0, connected: true, ack: 0 },
+      B: { x: 240, y: 100, score: 0, connected: true, ack: 0 },
     },
   };
   await page.routeWebSocket("**/ws", (socket) => {
@@ -130,30 +199,27 @@ test("the renderer ignores stale or foreign boards and never simulates movement"
           token: "A".repeat(43),
         }));
         socket.send(JSON.stringify(game));
-      } else if (frame.type === "turn") {
-        turns.push(frame);
-      }
+      } else inputs.push(frame);
     });
   });
   await createButton(page).click();
   await page.getByRole("heading", { name: "Round in progress" }).waitFor();
-  assert.equal(await tick(page), "2");
-  const rendered = await screen(page);
-
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 100)));
+  server.send(JSON.stringify({ ...game, rev: 5, tick: 3 }));
+  await page.waitForFunction(() => document.querySelector("#tick").value === "3");
+  const initial = await screen(page);
   server.send(JSON.stringify({ ...game, rev: 3, tick: 1 }));
-  server.send(JSON.stringify({ ...game, match_id: "previous-match", rev: 5, tick: 20 }));
-  await page.keyboard.down("ArrowUp");
-  await page.keyboard.down("ArrowUp");
-  await page.keyboard.up("ArrowUp");
-  await page.keyboard.press("d");
+  server.send(JSON.stringify({ ...game, match_id: "previous-match", rev: 6, tick: 20 }));
+  const board = await page.locator("#board").boundingBox();
+  await page.touchscreen.tap(board.x + board.width * .25, board.y + board.height * .8);
+  await page.clock.runFor(48);
+  assert.notEqual(await screen(page), initial);
+  assert.equal(inputs.length, 1);
   await page.clock.runFor(400);
-  assert.deepEqual(turns, [
-    { v: 1, type: "turn", seq: 1, dir: "N" },
-    { v: 1, type: "turn", seq: 2, dir: "E" },
-  ]);
-  assert.equal(await tick(page), "2");
-  assert.equal(await screen(page), rendered);
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  await page.keyboard.press("d");
+  assert.equal(inputs.length, 1);
+  assert.equal(await tick(page), "3");
+  assert.equal(await screen(page), initial);
 });
 
 test("leaving pauses before forfeit and the next room resets state", { timeout: 25000 }, async (t) => {
@@ -176,7 +242,8 @@ test("leaving pauses before forfeit and the next room resets state", { timeout: 
   assert.equal(await tick(guest), frozen);
   assert.equal(await host.evaluate(() => sessionStorage.getItem("arenanet-seat")), null);
   await createButton(host).waitFor();
-  await guest.getByRole("button", { name: "New game" }).click();
+  assert.equal(await guest.getByRole("button", { name: "Rematch" }).isDisabled(), true);
+  await guest.getByRole("button", { name: "Leave room" }).click();
 
   const secondCode = await createRoom(guest);
   assert.notEqual(secondCode, firstCode);
@@ -223,7 +290,8 @@ test("refresh restores the seat during countdown and play", { timeout: 20000 }, 
     await host.getByRole("heading", { name: title }).waitFor();
     assert.equal(first.match_id, frozen.match_id);
     assert.equal(first.tick, frozen.tick);
-    assert.deepEqual(first.occupied, frozen.occupied);
+    assert.deepEqual(first.puck, frozen.puck);
+    assert.equal(first.players.A.score, frozen.players.A.score);
     assert.equal(first.players.A.connected, true);
     if (title === "Get ready") assert.ok(first.remaining_ms < 3000);
     host.off("websocket", capture);
@@ -262,7 +330,7 @@ test("unexpected loss retries, then clears an unavailable seat", { timeout: 1500
   await page.clock.runFor(8000);
   assert.equal(retries, 2);
   assert.equal(await page.evaluate(() => sessionStorage.getItem("arenanet-seat")), null);
-  await page.getByRole("button", { name: "New game" }).click();
+  await page.getByRole("button", { name: "Back to lobby" }).click();
   await createButton(page).waitFor();
 });
 
@@ -287,44 +355,58 @@ test("a replaced tab clears its seat and does not retry", { timeout: 15000 }, as
   assert.equal(await replacement.getByRole("heading", { name: "Waiting for player B" }).count(), 1);
 });
 
-test("measure keydown to exact acknowledgement draw", {
+test("measure focused key and touch to first movement and acknowledged draw", {
   skip: process.env.ARENA_BROWSER_MEASURE !== "1",
   timeout: 50000,
 }, async (t) => {
   const host = await newPage(t);
-  const guest = await newPage(t);
-  await host.route(/\/static\/board\.js$/, (route) => route.fulfill({
-    contentType: "text/javascript",
-    body: `
-      import { drawBoard as draw } from "./board.js?measurement-source";
-      export function drawBoard(snapshot) {
-        draw(snapshot);
-        if (snapshot?.players.A?.ack === 1 && window.probe && window.probe.ackMs === undefined) {
-          window.probe.ackMs = performance.now() - window.probe.keydown;
+  const phone = await newPage(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  for (const page of [host, phone]) {
+    await page.route(/\/static\/board\.js$/, (route) => route.fulfill({
+      contentType: "text/javascript",
+      body: `
+        import { drawBoard as draw } from "./board.js?measurement-source";
+        export function drawBoard(snapshot) {
+          draw(snapshot);
+          const probe = window.probe;
+          if (!probe || !snapshot) return;
+          const own = snapshot.players[probe.seat];
+          if (!own) return;
+          const elapsed = performance.now() - probe.start;
+          if (own.x !== 240 || own.y !== (probe.seat === "A" ? 620 : 100)) probe.moveMs ??= elapsed;
+          if (own.ack >= 1) probe.ackMs ??= elapsed;
         }
-      }
-    `,
-  }));
-  await host.addInitScript(() => {
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "ArrowUp") window.probe = { keydown: performance.now(), focused: document.hasFocus() };
-    }, { capture: true });
-  });
-  await host.reload();
+      `,
+    }));
+    await page.addInitScript((seat) => {
+      document.addEventListener(seat === "A" ? "keydown" : "pointerdown", (event) => {
+        if (event.key === "ArrowUp" || event.target.id === "board") {
+          window.probe = { seat, start: performance.now(), focused: document.hasFocus() };
+        }
+      }, { capture: true });
+    }, page === host ? "A" : "B");
+    await page.reload();
+  }
   const samples = [];
   for (let round = 0; round < 5; round++) {
-    const room = await createRoom(host);
-    await joinRoom(guest, room);
-    await host.getByRole("heading", { name: "Round in progress" }).waitFor();
-    await host.bringToFront();
-    await host.keyboard.press("ArrowUp");
-    await host.waitForFunction(() => window.probe?.ackMs !== undefined);
-    const probe = await host.evaluate(() => window.probe);
-    assert.equal(probe.focused, true);
-    samples.push(Number(probe.ackMs.toFixed(2)));
-    for (const page of [host, guest]) {
-      await page.getByRole("button", { name: "New game" }).click();
+    await joinRoom(phone, await createRoom(host));
+    for (const page of [host, phone]) {
+      await page.getByRole("heading", { name: "Round in progress" }).waitFor();
+      await page.bringToFront();
+      if (page === host) await host.keyboard.press("ArrowUp");
+      else {
+        const board = await phone.locator("#board").boundingBox();
+        await phone.touchscreen.tap(board.x + board.width * .3, board.y + board.height * .8);
+      }
+      await page.waitForFunction(() => window.probe?.ackMs !== undefined && window.probe.moveMs !== undefined);
+      const probe = await page.evaluate(() => window.probe);
+      assert.equal(probe.focused, true);
+      samples.push({ input: page === host ? "key" : "touch",
+        move_ms: Number(probe.moveMs.toFixed(2)), ack_ms: Number(probe.ackMs.toFixed(2)) });
+    }
+    for (const page of [host, phone]) {
+      await page.getByRole("button", { name: "Leave room" }).click();
     }
   }
-  console.log(JSON.stringify({ case: "keyboard_to_canvas", focused: true, ack_ms: samples }));
+  console.log(JSON.stringify({ case: "input_to_canvas", focused: true, samples }));
 });

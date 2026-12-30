@@ -1,0 +1,155 @@
+"""Deterministic air hockey. Positions are rink units, speeds are units per second."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from math import hypot
+from typing import Literal
+
+from app.game import Seat
+
+WIDTH = 480
+HEIGHT = 720
+GOAL_WIDTH = 208
+PADDLE_RADIUS = 30
+PUCK_RADIUS = 16
+# Leave a puck-wide lane at the rails and between opposing paddles.
+RAIL_CLEARANCE = PADDLE_RADIUS + 2 * PUCK_RADIUS
+CENTER_CLEARANCE = PADDLE_RADIUS + PUCK_RADIUS
+PADDLE_SPEED = 1200
+MAX_PUCK_SPEED = 900
+MIN_PUCK_SPEED = 240
+MIN_VERTICAL_SPEED = 100
+TICK_SECONDS = 1 / 30
+SUBSTEPS = 4
+STEP_SECONDS = TICK_SECONDS / SUBSTEPS
+SERVE_TICKS = 21
+WIN_SCORE = 5
+
+type Point = tuple[float, float]
+
+
+@dataclass(frozen=True)
+class Paddle:
+    x: float
+    y: float
+    target: Point
+    score: int = 0
+
+
+@dataclass(frozen=True)
+class Puck:
+    x: float = WIDTH / 2
+    y: float = HEIGHT / 2
+    vx: float = 82
+    vy: float = 420
+
+
+@dataclass(frozen=True)
+class Result:
+    winner: Seat
+    reason: Literal["goals"] = "goals"
+
+
+@dataclass(frozen=True)
+class Rink:
+    a: Paddle = Paddle(240, 620, (240, 620))
+    b: Paddle = Paddle(240, 100, (240, 100))
+    puck: Puck = Puck()
+    tick: int = 0
+    serve_ticks: int = 0
+    outcome: Result | None = None
+
+
+def _aim(paddle: Paddle, target: Point, seat: Seat) -> Paddle:
+    x, y = target
+    x = max(RAIL_CLEARANCE, min(WIDTH - RAIL_CLEARANCE, x))
+    if seat == "A":
+        y = max(HEIGHT // 2 + CENTER_CLEARANCE, min(HEIGHT - RAIL_CLEARANCE, y))
+    else:
+        y = max(RAIL_CLEARANCE, min(HEIGHT // 2 - CENTER_CLEARANCE, y))
+    return replace(paddle, target=(x, y))
+
+
+def _move(paddle: Paddle) -> Paddle:
+    dx = paddle.target[0] - paddle.x
+    dy = paddle.target[1] - paddle.y
+    distance = hypot(dx, dy)
+    if not distance:
+        return paddle
+    fraction = min(1.0, PADDLE_SPEED * STEP_SECONDS / distance)
+    return replace(paddle, x=paddle.x + dx * fraction, y=paddle.y + dy * fraction)
+
+
+def _strike(puck: Puck, old: Paddle, paddle: Paddle) -> Puck:
+    dx, dy = puck.x - paddle.x, puck.y - paddle.y
+    distance = hypot(dx, dy)
+    contact = PADDLE_RADIUS + PUCK_RADIUS
+    if distance >= contact:
+        return puck
+    nx, ny = (dx / distance, dy / distance) if distance else (0, 1)
+    vx, vy = puck.vx, puck.vy
+    relative_x = vx - (paddle.x - old.x) / STEP_SECONDS
+    relative_y = vy - (paddle.y - old.y) / STEP_SECONDS
+    approach = relative_x * nx + relative_y * ny
+    if approach < 0:
+        vx -= 2 * approach * nx
+        vy -= 2 * approach * ny
+        if hypot(vx, vy) < MIN_PUCK_SPEED:
+            vx, vy = nx * MIN_PUCK_SPEED, ny * MIN_PUCK_SPEED
+        # A flat hit must eventually reach an end of the rink.
+        if abs(vy) < MIN_VERTICAL_SPEED:
+            vy = -MIN_VERTICAL_SPEED if paddle.y > HEIGHT / 2 else MIN_VERTICAL_SPEED
+        speed = hypot(vx, vy)
+        if speed > MAX_PUCK_SPEED:
+            vx *= MAX_PUCK_SPEED / speed
+            vy *= MAX_PUCK_SPEED / speed
+    return Puck(paddle.x + nx * contact, paddle.y + ny * contact, vx, vy)
+
+
+def _goal(state: Rink, scorer: Seat) -> Rink:
+    player = state.a if scorer == "A" else state.b
+    player = replace(player, score=player.score + 1)
+    state = replace(state, a=player) if scorer == "A" else replace(state, b=player)
+    if player.score == WIN_SCORE:
+        return replace(state, outcome=Result(scorer))
+    # Alternate receiving ends and vary the angle across serves.
+    goals = state.a.score + state.b.score
+    puck = Puck(vx=82 if goals % 4 < 2 else -82, vy=420 if goals % 2 == 0 else -420)
+    return replace(state, puck=puck, serve_ticks=SERVE_TICKS)
+
+
+def step(state: Rink, targets: Mapping[Seat, Point]) -> Rink:
+    if state.outcome:
+        return state
+    a, b, puck = state.a, state.b, state.puck
+    if "A" in targets:
+        a = _aim(a, targets["A"], "A")
+    if "B" in targets:
+        b = _aim(b, targets["B"], "B")
+
+    tick = state.tick + 1
+    for _ in range(SUBSTEPS):
+        old_a, old_b = a, b
+        a, b = _move(a), _move(b)
+        if state.serve_ticks:
+            continue
+        puck = replace(
+            puck, x=puck.x + puck.vx * STEP_SECONDS, y=puck.y + puck.vy * STEP_SECONDS
+        )
+        puck = _strike(puck, old_a, a)
+        puck = _strike(puck, old_b, b)
+        x, y, vx, vy = puck.x, puck.y, puck.vx, puck.vy
+        if x < PUCK_RADIUS:
+            x, vx = PUCK_RADIUS, abs(vx)
+        elif x > WIDTH - PUCK_RADIUS:
+            x, vx = WIDTH - PUCK_RADIUS, -abs(vx)
+        if y < PUCK_RADIUS or y > HEIGHT - PUCK_RADIUS:
+            if abs(x - WIDTH / 2) <= GOAL_WIDTH / 2 - PUCK_RADIUS:
+                scorer = "A" if y < PUCK_RADIUS else "B"
+                return _goal(Rink(a, b, puck, tick), scorer)
+            if y < PUCK_RADIUS:
+                y, vy = PUCK_RADIUS, abs(vy)
+            else:
+                y, vy = HEIGHT - PUCK_RADIUS, -abs(vy)
+        puck = Puck(x, y, vx, vy)
+    return Rink(a, b, puck, tick, max(0, state.serve_ticks - 1))

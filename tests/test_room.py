@@ -1,6 +1,7 @@
 import asyncio
 import json
 from dataclasses import dataclass
+from uuid import UUID
 
 import pytest
 
@@ -17,8 +18,11 @@ from app.room import (
     Disconnect,
     Input,
     Outbox,
+    RematchVote,
     Room,
 )
+
+MATCH_ID = "00000000-0000-4000-8000-000000000001"
 
 
 @dataclass
@@ -33,11 +37,13 @@ class Clock:
 def match():
     clock = Clock()
     a, b = Outbox(), Outbox()
-    return Room("match", "ABCD2345", a, clock=clock), clock, a, b
+    return Room(MATCH_ID, "ABCD2345", a, clock=clock), clock, a, b
 
 
-def turn(peer, seq, direction):
-    return Input(peer, Turn(v=1, type="turn", seq=seq, dir=direction))
+def turn(peer, seq, direction, *, match_id=None):
+    return Input(
+        peer, Turn(v=1, type="turn", seq=seq, dir=direction, match_id=match_id)
+    )
 
 
 def start_countdown(room, clock, b):
@@ -56,6 +62,78 @@ def resume(room, peer, token, now):
     room._dispatch(AdmissionRequest(peer, reply, token), now)
     accepted = reply.result()
     return json.loads(accepted.welcome) if isinstance(accepted, Accepted) else accepted
+
+
+def finish_round(room, clock, a, b):
+    clock.now = start_countdown(room, clock, b)
+    assert room._dispatch(RematchVote(a, room.match_id), clock())
+    assert room.phase == "RUNNING" and not room.rematch_ready
+    room._dispatch(turn(a, 4, "N"), clock())
+    for _ in range(28):
+        clock.now = room.deadline
+        room._advance(clock())
+        if room.phase == "FINISHED":
+            break
+    assert room.phase == "FINISHED" and room.seats["A"].ack == 4
+
+
+@pytest.mark.asyncio
+async def test_rematch_keeps_seats_and_starts_new_round_after_two_votes(match):
+    room, clock, a, b = match
+    finish_round(room, clock, a, b)
+    final = await read(a)
+    tokens = {seat: player.token for seat, player in room.seats.items()}
+    retention_end = room.deadline
+
+    room._dispatch(RematchVote(a, MATCH_ID), clock())
+    requested = await read(a)
+    assert requested == await read(b)
+    assert requested["rematch_ready"] == ["A"]
+    assert requested["outcome"] == final["outcome"]
+    room._dispatch(RematchVote(a, MATCH_ID), clock())
+    assert room.rev == requested["rev"] and room.deadline == retention_end
+
+    room._dispatch(RematchVote(b, MATCH_ID), clock())
+    restart = await read(a)
+    assert restart == await read(b)
+    assert restart["phase"] == "COUNTDOWN" and restart["tick"] == 0
+    assert UUID(restart["match_id"]).version == 4 and restart["match_id"] != MATCH_ID
+    assert restart["previous_match_id"] == MATCH_ID
+    assert restart["rev"] > requested["rev"]
+    assert restart["outcome"] is None and "rematch_ready" not in restart
+    assert restart["occupied"] == [189, 461]
+    assert all(player["ack"] == 0 for player in restart["players"].values())
+    assert tokens == {seat: player.token for seat, player in room.seats.items()}
+
+    clock.now = room.deadline
+    room._dispatch(turn(b, 40, "N", match_id=MATCH_ID), clock())
+    room._dispatch(turn(b, 39, "N"), clock())
+    room._dispatch(turn(b, 1, "S", match_id=room.match_id), clock())
+    room._advance(room.deadline)
+    next_tick = await read(b)
+    assert next_tick["players"]["B"]["ack"] == 1
+    assert next_tick["players"]["B"]["dir"] == "S"
+
+
+@pytest.mark.asyncio
+async def test_rematch_vote_is_bound_to_active_connection_and_retention(match):
+    room, clock, a, b = match
+    finish_round(room, clock, a, b)
+    room._dispatch(RematchVote(a, MATCH_ID), clock())
+    token = room.seats["A"].token
+    room._dispatch(Disconnect(a), clock())
+    room._dispatch(RematchVote(b, MATCH_ID), clock())
+    assert "rematch_ready" not in await read(b)
+
+    replacement = Outbox()
+    assert resume(room, replacement, token, clock())["match_id"] == MATCH_ID
+    room._dispatch(RematchVote(a, MATCH_ID), clock())
+    room._dispatch(RematchVote(b, "wrong-match"), clock())
+    assert not room.rematch_ready
+    room._dispatch(RematchVote(b, MATCH_ID), clock())
+    assert room.rematch_ready == {"B"}
+    assert not room._dispatch(RematchVote(replacement, MATCH_ID), room.deadline)
+    assert room.phase == "FINISHED" and room.match_id == MATCH_ID
 
 
 @pytest.mark.asyncio

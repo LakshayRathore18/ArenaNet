@@ -1,8 +1,6 @@
 # ArenaNet
 
-Grid Duel is playable in a browser. Create or join a room, steer with the keyboard and refresh to recover your seat in an active round. The two-person LAN playtest is pending. [Progress tracker](TODO.md)
-
-ArenaNet is a backend portfolio project for two real players. In **Grid Duel**, players steer moving markers that leave trails. A server decides each move and sends both players the same board. The most instructive moment is a tie. Two players can enter the same square in the same step, and the server has to choose a result without favoring whichever browser sent first.
+**Air Hockey** is a two-player browser game. Defend the bottom goal with a finger, mouse or keyboard. The first to five goals wins. The server decides collisions and scores and sends both screens the same state. The two-person LAN playtest is pending. [Progress tracker](TODO.md)
 
 ## Run locally
 
@@ -35,24 +33,33 @@ python -m ruff format --check .
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --ws websockets --ws-max-size 512 --ws-max-queue 16 --ws-ping-interval 5 --ws-ping-timeout 5
 ```
 
-Open the [Grid Duel lobby](http://127.0.0.1:8000/) or check [server readiness](http://127.0.0.1:8000/healthz). The health endpoint returns HTTP 200 and `{"status":"ok"}` while the server is ready. Press Ctrl+C in the server shell to stop.
+Open the [Air Hockey lobby](http://127.0.0.1:8000/) or check [server readiness](http://127.0.0.1:8000/healthz). The health endpoint returns HTTP 200 and `{"status":"ok"}` while the server is ready. Press Ctrl+C in the server shell to stop.
 
 The WebSocket endpoint at `/ws` accepts Origin `http://127.0.0.1:8000` by default. If you change ports, use the same port for the probe and add the exact page origin to `ARENA_ALLOWED_ORIGINS` before starting the server. The variable accepts a comma-separated list. The launch command selects the Uvicorn backend that enforces both the 512-byte message limit and the 16-message receive queue. [Uvicorn settings](https://uvicorn.dev/settings/#implementation)
 
 If imports fail, check that `python -m pip --version` points inside your environment, rerun the pinned install and try `python -c "import uvicorn, websockets"`. The direct dependencies live in `pyproject.toml`. When changing them, refresh the pins in `requirements.txt`, preserve the platform markers and verify a fresh install.
 
+## Deploy a Render playtest
+
+1. [Deploy ArenaNet to Render](https://render.com/deploy?repo=https://github.com/LakshayRathore18/ArenaNet) and sign in. Alternatively open [Render Dashboard](https://dashboard.render.com/), select **New → Blueprint** and connect `LakshayRathore18/ArenaNet`.
+2. If prompted, name the Blueprint `arenanet`, select `main` and keep the path `render.yaml`. Check that the preview creates **one new Free web service in Singapore**. The [Blueprint](render.yaml) supplies Python 3.12, build and start commands, one worker, and the health check. No secrets or database are needed.
+3. Select **Deploy Blueprint**. Open the service when it is live. Use the HTTPS address Render assigns. Append `/healthz` to check for `{"status":"ok"}`. The app takes the allowed browser origin from [RENDER_EXTERNAL_URL](https://render.com/docs/environment-variables). Leave `ARENA_ALLOWED_ORIGINS` unset for this URL.
+4. Open the same HTTPS address on both devices. Create a room, share its code privately, join, steer and compare final scores and tick. Try a rematch. This checks the secure WebSocket path as well as page loading. If the lobby loads but creation fails, check the address and Origin settings.
+
+Anyone can reach the service and create a room. Use it for a small playtest with trusted guests. Hosted metrics are disabled. [Free services](https://render.com/docs/free) can take about a minute to wake after 15 minutes of inactivity. Restarts and redeploys erase rooms. Automatic code deploys are off to avoid interrupting matches. For later code changes use **Manual Deploy → Deploy latest commit** between games. [Render Blueprint guide](https://render.com/docs/infrastructure-as-code)
+
 ## Play in the browser
 
 1. Open the [local lobby](http://127.0.0.1:8000/) in two browser contexts. Select **Create room** in the first and **Join room** with the invite code in the second.
-2. After the countdown, steer with the arrow keys or W, A, S, D. Both players should see the same final tick and outcome.
+2. After the countdown, drag anywhere on your half of the rink or use arrows / WASD. Both screens put their own paddle at the bottom. Hit the puck through the glowing goal at the far end.
 3. Refresh the same tab during countdown or play to recover your seat. When the server detects a disconnect, play pauses and the seat has up to 10 seconds to return. If the grace period expires with one player connected, that player wins by forfeit.
-4. Select **Leave room** or **New game** to return to the lobby and clear that tab's saved seat.
+4. At the result screen, both players can select **Rematch** within 30 seconds to start another round in the same room. Select **Leave room** to return to the lobby and clear that tab's saved seat.
 
-For two people on separate devices with their own keyboards, use the [two-device guide](docs/TWO_DEVICE_DEMO.md).
+To play across two devices, such as a laptop and a phone, use the [two-device guide](docs/TWO_DEVICE_DEMO.md).
 
 ## Try a networked match
 
-The integration tests start their own one-worker Uvicorn process on a free loopback port. They start two matches, steer both seats, compare the shared snapshots and wait for the 30-second retention period. They also verify recovery, transport rejection and server shutdown. Run them from the project root with the virtual environment active.
+The original Grid Duel integration tests start their own one-worker Uvicorn process on a free loopback port. They start two matches, steer both seats, compare the shared snapshots and wait for the 30-second retention period. They also verify recovery, transport rejection and server shutdown. Run them from the project root with the virtual environment active.
 
 **PowerShell**
 
@@ -85,7 +92,7 @@ On native Windows, the benchmark runner starts and stops its own servers on loop
 python -m tools.summarize .bench/phase5-baseline
 ```
 
-The baseline met both latency targets at ten pairs in three trials. See the workload, thresholds and per-trial results. [Measurement contract](docs/TESTING.md#p5-measurement-contract) · [Loopback baseline](docs/benchmarks/2026-12-30-loopback.md)
+The original Grid Duel workload met both latency targets at ten pairs in three trials. See the workload, thresholds and per-trial results. [Measurement contract](docs/TESTING.md#p5-measurement-contract) · [Loopback baseline](docs/benchmarks/2026-12-30-loopback.md)
 
 ## Run the browser tests
 
@@ -102,32 +109,32 @@ Set `ARENA_BROWSER_URL` if the server is on a different origin. With `ARENA_BROW
 
 ## Replay a round without a server
 
-With the virtual environment active, run `python -m pytest -q tests/test_game.py` or try this in a Python shell from the project root.
+With the virtual environment active, run `python -m pytest -q tests/test_hockey.py` or try this from the project root.
 
 ```python
-from app.game import new_game, step
+from app.hockey import Rink, step
 
-state = new_game()
+state = Rink()
 while state.outcome is None:
     state = step(state, {})
 
-print(state.tick, state.outcome)
+print(state.tick, state.a.score, state.b.score, state.outcome)
 ```
 
-Both players continue straight and hit opposite walls on tick 28. The result is `28 Outcome(winner=None, reason='collision')`. To see B win on tick 7, change the initial line to `state = step(new_game(), {"A": "N"})`. Each call advances one tick without waiting for a clock. See the [rules](ARCHITECTURE.md#deterministic-rules) and [tests](tests/test_game.py).
+With idle paddles, B wins 5–4 on tick 393. To move A toward a shot, try `step(Rink(), {"A": (290, 620)})`. [Rules](ARCHITECTURE.md#deterministic-rules)
 
 ## Project plan
 
 | Decision | Recommendation |
 |---|---|
-| What to build | A two-player browser game with invite codes and one short round per room |
+| What to build | A two-player browser game with invite codes and rematches in the same room |
 | Where to start | Python 3.12, FastAPI, one Uvicorn worker, WebSockets, plain JavaScript and Canvas |
 | Where to stop | Deliver real play first. Add reconnect, failure testing and a repeatable local benchmark before interviews. |
 | What can wait | Optional PostgreSQL results, then only evidence-driven changes. No mandatory hosting, C++ service, Redis, broker or GPU. |
 | Main limit | A restart ends active rooms. Recovery covers a dropped connection while the server remains alive. |
 
 1. Read the [short walkthrough and scope](PROJECT_OVERVIEW.md).
-2. Inspect the [five source reviews](docs/RESEARCH.md), [system diagrams and protocol](ARCHITECTURE.md) and [seven decision records](docs/adr/README.md).
+2. Inspect the [source reviews](docs/RESEARCH.md), [system diagrams and protocol](ARCHITECTURE.md) and [decision records](docs/adr/README.md).
 3. Review the [phase plan](docs/ROADMAP.md) beside the [task tracker](TODO.md). P3 is the first two-human milestone. P7 is the interview-ready release.
 4. Check the [test and benchmark plan](docs/TESTING.md) and [interview rehearsal](docs/INTERVIEW.md).
 

@@ -1,6 +1,6 @@
 # Interview rehearsal
 
-The engineering journal records verified work. The demo includes browser play and reconnection, with a measured Windows loopback baseline. [Baseline](benchmarks/2026-12-30-loopback.md)
+The engineering journal records verified work. The demo includes browser play and reconnection, with a measured Windows loopback baseline for the original Grid Duel workload. [Baseline](benchmarks/2026-12-30-loopback.md)
 
 ## Opening
 
@@ -11,8 +11,8 @@ The engineering journal records verified work. The demo includes browser play an
 | Time | What to show | Point to explain |
 |---|---|---|
 | 0:00–0:45 | Start the documented one-worker command. Show health and invite a second person from another device. | HTTP serves the page. The socket binds a private player seat. The invite finds a room. |
-| 0:45–1:30 | Both steer. Compare the final tick and result. Open the contested-cell fixture. | Both destinations are computed against the old board. Iterating A first cannot give A priority. |
-| 1:30–2:15 | Create a new room. Reload during play. Show the pause and same seat continuing. | Detection, grace period, complete snapshot and obsolete socket cleanup are distinct concerns. |
+| 0:45–1:30 | Both drag a paddle. Compare the score and final tick. | Each browser previews its own movement. The room settles contacts and goals for both players. |
+| 1:30–2:15 | Both choose Rematch. Reload during play. Show the pause and same seat continuing. | Detection, grace period, complete snapshot and obsolete socket cleanup are distinct concerns. |
 | 2:15–3:00 | Show a healthy second room during a delayed send test. Explain what a process restart loses. | Independent room ownership and bounded writers limit the effect of slow peers. All rooms still share one CPU scheduling loop. |
 | 3:00–4:00 | Show one dated benchmark, a failure trace and a limitation. If P6 exists, show the final SQL row. | Explain the workload, missing samples, resource costs and what would justify the next change. |
 
@@ -20,9 +20,10 @@ Rehearse in advance on the same private network. Keep a labeled recording of a r
 
 ## Questions to answer from the design
 
+- **Why only one Render instance?** The invite registry and each running room live in one Python process. A second worker could receive a join for an invite held by the first. A healthy HTTP check alone cannot prove that both sockets reached the same room. Verify a real create and join after deployment.
 - **What does “synchronized” mean?** Both clients that receive a given match and revision see identical public state. They can draw it at different times. Revisions advance on a pause even when the game tick stands still.
-- **What if both players turn at once?** The room consumes the latest eligible direction for each seat at a deadline. Two turns processed across the boundary can apply on different ticks. The server cannot know that two physical keypresses were simultaneous.
-- **Why can steering feel delayed on localhost?** An input just after a tick can wait nearly 100 ms before the next step, plus scheduling, transport and rendering. A socket ping omits most of that path. Compare exact acknowledgements and browser draw samples.
+- **What if both players turn at once?** The room consumes the latest eligible paddle target for each seat at a deadline. Two turns processed across the boundary can apply on different ticks. The server cannot know that two physical keypresses were simultaneous.
+- **Why can steering feel delayed on localhost?** An input just after a tick can wait nearly 33 ms in air hockey or 100 ms in the original grid workload before the next step, plus scheduling, transport and rendering. A socket ping omits most of that path. Compare exact acknowledgements and browser draw samples.
 - **How can an old socket disconnect a new one?** Suppose connection 4 resumes as 5. The cleanup for 4 runs late. If it clears the seat by ID alone, 5 loses control. Check the generation on both input and cleanup. Demonstrate the regression test.
 - **How does the game fail?** Transport detection comes first, then the room starts the seat's grace window. A paused room has a separate cumulative budget. Resume restores the consumed sequence and full board. The previous connection's outbox no longer matches either seat, so its queued input and cleanup cannot affect the new binding. Restart discards live state.
 - **Why FastAPI over C++?** Trace a single Python turn and explain the integration cost saved. Show the measured share of time in simulation before proposing a different runtime. See [runtime decision](adr/002-runtime.md).
@@ -43,7 +44,13 @@ Pausing a live client's reads left its connection silent until the server's hear
 
 ### 2026-12-30 · P3 · What does the browser decide?
 
-The browser sends a direction and sequence number, then draws the next server snapshot it receives. It can animate the countdown locally, but only the server advances the phase or board. In the browser tests, a stopped stream left the board fixed, and both players drew the same board at the end of a live match. Keyboard automation verified the UI and protocol path. The human playtest adds evidence about interaction on two independently focused devices. [Browser tests](../tests/browser/browser.test.js) · [Two-device guide](TWO_DEVICE_DEMO.md)
+Air hockey previews a bounded paddle target while the server resolves both players’ movement, collisions and goals. A stalled feed drops the preview and restores the last confirmed positions. Compare the first local draw with the first server acknowledgement. They measure different parts of the same interaction. [Air hockey decision](adr/009-air-hockey.md)
+
+In the original Grid Duel browser, the client sent a direction and sequence number and drew the next server snapshot. It can animate the countdown locally, but only the server advances the phase or board. In the browser tests, a stopped stream left the board fixed, and both players drew the same board at the end of a live match. Keyboard automation verified the UI and protocol path. The human playtest adds evidence about interaction on two independently focused devices. [Browser tests](../tests/browser/browser.test.js) · [Two-device guide](TWO_DEVICE_DEMO.md)
+
+The original phone arrows reused the keyboard's turn sender. During countdown the buttons are disabled. In a live test an emulated phone sent one turn after a tap, the server acknowledged it, and both clients drew the same final board. The client and server use the same protocol for both input methods. [Browser tests](../tests/browser/browser.test.js)
+
+Both seats must vote to rematch. The same owner keeps their invite and bindings, creates a new match UUID and resets the board and turn sequences. Each turn after a rematch names its round so an older turn cannot steer the new board. The baseline driver still measures fresh rooms per round. [Rematch decision](adr/008-rematch.md) · [Room tests](../tests/test_room.py)
 
 ### 2026-12-30 · P2 · Who can change the board?
 

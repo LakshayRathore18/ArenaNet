@@ -1,4 +1,4 @@
-"""One task owns a match. Commands enter through a bounded queue."""
+"""One task owns a room. Commands enter through a bounded queue."""
 
 import asyncio
 from collections.abc import Callable
@@ -7,12 +7,16 @@ from math import ceil
 from secrets import compare_digest, token_urlsafe
 from time import monotonic, perf_counter
 from typing import Literal
+from uuid import uuid4
 
+from app import hockey
 from app.game import Seat, is_reverse, new_game, step
 from app.metrics import Metrics, lifecycle
 from app.protocol import (
     ErrorReason,
+    Game,
     MatchOutcome,
+    PaddleTarget,
     Phase,
     SeatStatus,
     Turn,
@@ -56,7 +60,7 @@ class PlayerSeat:
     connection: Outbox | None
     token: str
     ack: int = 0
-    pending: Turn | None = None
+    pending: Turn | PaddleTarget | None = None
     absent_until: float | None = None
 
 
@@ -75,7 +79,13 @@ class AdmissionRequest:
 @dataclass(frozen=True)
 class Input:
     connection: Outbox
-    turn: Turn
+    turn: Turn | PaddleTarget
+
+
+@dataclass(frozen=True)
+class RematchVote:
+    connection: Outbox
+    match_id: str
 
 
 @dataclass(frozen=True)
@@ -83,7 +93,7 @@ class Disconnect:
     connection: Outbox
 
 
-type Command = AdmissionRequest | Input | Disconnect
+type Command = AdmissionRequest | Input | RematchVote | Disconnect
 
 
 class Room:
@@ -93,14 +103,18 @@ class Room:
         code: str,
         creator: Outbox,
         *,
+        game: Game = "grid",
         clock: Callable[[], float] = monotonic,
         metrics: Metrics | None = None,
     ) -> None:
         self.match_id = match_id
+        self.previous_match_id: str | None = None
         self.code = code
         self.clock = clock
         self.metrics = metrics if metrics is not None else Metrics()
-        self.board = new_game()
+        self.game = game
+        self.tick_seconds = hockey.TICK_SECONDS if game == "hockey" else TICK_SECONDS
+        self.board = hockey.Rink() if game == "hockey" else new_game()
         self.phase: Phase = "WAITING"
         self.outcome: MatchOutcome | None = None
         self.rev = 0
@@ -110,6 +124,7 @@ class Room:
         self.countdown_left = 0.0
         self.paused_since = 0.0
         self.pause_used = 0.0
+        self.rematch_ready: set[Seat] = set()
         self.commands: asyncio.Queue[Command] = asyncio.Queue(maxsize=COMMAND_CAPACITY)
         self._space_available = asyncio.Event()
         self._space_available.set()
@@ -145,6 +160,7 @@ class Room:
                 player.connection = connection
                 player.pending = None
                 player.absent_until = None
+                self.rematch_ready.discard(seat)
                 if self.phase == "PAUSED":
                     self._update_pause(now)
                 else:
@@ -176,6 +192,8 @@ class Room:
                 for seat, player in self.seats.items()
             },
             self.outcome,
+            previous_match_id=self.previous_match_id,
+            rematch_ready=tuple(sorted(self.rematch_ready)),
         )
         if active_step:
             self.metrics.serialization_ms.observe(perf_counter() - started)
@@ -195,9 +213,45 @@ class Room:
         self.metrics.totals["completions"] += 1
         self._event("finished", outcome.reason)
 
-    def _is_reverse(self, seat: Seat, turn: Turn) -> bool:
+    def _legal_input(self, seat: Seat, turn: Turn | PaddleTarget) -> bool:
+        if isinstance(self.board, hockey.Rink):
+            return isinstance(turn, PaddleTarget)
+        if not isinstance(turn, Turn):
+            return False
         player = self.board.a if seat == "A" else self.board.b
-        return is_reverse(player.direction, turn.dir)
+        return not is_reverse(player.direction, turn.dir)
+
+    def _start_countdown(self, now: float, event: str) -> None:
+        self.phase = "COUNTDOWN"
+        self.deadline = now + COUNTDOWN_SECONDS
+        self._publish(now)
+        self._event(event)
+
+    def _vote_rematch(self, seat: Seat, match_id: str, now: float) -> None:
+        if (
+            self.phase != "FINISHED"
+            or match_id != self.match_id
+            or seat in self.rematch_ready
+            or any(player.connection is None for player in self.seats.values())
+        ):
+            return
+        self.rematch_ready.add(seat)
+        if len(self.rematch_ready) < 2:
+            self._publish(now)
+            return
+
+        self.previous_match_id = self.match_id
+        self.match_id = str(uuid4())
+        self.board = hockey.Rink() if self.game == "hockey" else new_game()
+        self.outcome = None
+        self.interrupted = None
+        self.countdown_left = self.paused_since = self.pause_used = 0.0
+        self.rematch_ready.clear()
+        for player in self.seats.values():
+            player.ack = 0
+            player.pending = None
+            player.absent_until = None
+        self._start_countdown(now, "rematched")
 
     def _update_pause(self, now: float) -> None:
         absences = [
@@ -211,7 +265,9 @@ class Room:
             self.phase = self.interrupted
             self.interrupted = None
             self.pause_used += now - self.paused_since
-            delay = self.countdown_left if self.phase == "COUNTDOWN" else TICK_SECONDS
+            delay = (
+                self.countdown_left if self.phase == "COUNTDOWN" else self.tick_seconds
+            )
             self.deadline = now + delay
             self._event("unpaused")
         self._publish(now)
@@ -250,25 +306,32 @@ class Room:
             return True
         if self.phase == "COUNTDOWN":
             self.phase = "RUNNING"
-            self.deadline = now + TICK_SECONDS
+            self.deadline = now + self.tick_seconds
             self._publish(now)
             self._event("started")
             return True
 
         turns = {}
+        targets = {}
         for seat, player in self.seats.items():
             pending = player.pending
             player.pending = None
-            if pending is not None and not self._is_reverse(seat, pending):
-                turns[seat] = pending.dir
+            if pending is not None and self._legal_input(seat, pending):
+                if isinstance(pending, PaddleTarget):
+                    targets[seat] = (pending.x, pending.y)
+                else:
+                    turns[seat] = pending.dir
                 player.ack = pending.seq
 
         self.last_tick_lateness_seconds = now - self.deadline
         self.metrics.tick_lateness_ms.observe(self.last_tick_lateness_seconds)
         started = perf_counter()
-        self.board = step(self.board, turns)
+        if isinstance(self.board, hockey.Rink):
+            self.board = hockey.step(self.board, targets)
+        else:
+            self.board = step(self.board, turns)
         self.metrics.step_ms.observe(perf_counter() - started)
-        self.metrics.totals["turns_consumed"] += len(turns)
+        self.metrics.totals["turns_consumed"] += len(turns) + len(targets)
         if self.board.outcome is not None:
             self._finish(
                 now,
@@ -276,11 +339,11 @@ class Room:
                 active_step=True,
             )
         else:
-            self.deadline += TICK_SECONDS
+            self.deadline += self.tick_seconds
             if self.deadline <= now:
                 self.overruns += 1
                 self.metrics.totals["overruns"] += 1
-                self.deadline = now + TICK_SECONDS
+                self.deadline = now + self.tick_seconds
             self._publish(now, active_step=True)
         return True
 
@@ -296,10 +359,7 @@ class Room:
                     )
                 elif self.phase == "WAITING":
                     accepted = self._claim("B", command.connection)
-                    self.phase = "COUNTDOWN"
-                    self.deadline = now + COUNTDOWN_SECONDS
-                    self._publish(now)
-                    self._event("joined")
+                    self._start_countdown(now, "joined")
                     command.reply.set_result(accepted)
                 else:
                     command.reply.set_result("full")
@@ -316,17 +376,25 @@ class Room:
                 return False
             player.connection = None
             if self.phase == "FINISHED":
+                self.rematch_ready.discard(seat)
                 self._publish(now)
             else:
                 self._pause(now, player)
+        elif isinstance(command, RematchVote):
+            self._vote_rematch(seat, command.match_id, now)
         else:
+            turn = command.turn
             last = player.pending.seq if player.pending is not None else player.ack
             if (
                 self.phase == "RUNNING"
-                and command.turn.seq > last
-                and not self._is_reverse(seat, command.turn)
+                and (
+                    turn.match_id == self.match_id
+                    or (turn.match_id is None and self.previous_match_id is None)
+                )
+                and turn.seq > last
+                and self._legal_input(seat, turn)
             ):
-                player.pending = command.turn
+                player.pending = turn
             else:
                 self.metrics.totals["turns_rejected"] += 1
         return True
@@ -358,8 +426,11 @@ class Room:
             return await reply
         return "unavailable" if self.closed.is_set() else "busy"
 
-    def turn(self, connection: Outbox, turn: Turn) -> bool:
+    def turn(self, connection: Outbox, turn: Turn | PaddleTarget) -> bool:
         return self._submit(Input(connection, turn))
+
+    def vote_rematch(self, connection: Outbox, match_id: str) -> bool:
+        return self._submit(RematchVote(connection, match_id))
 
     async def disconnect(self, connection: Outbox) -> None:
         if self._find_seat(connection) is None:
