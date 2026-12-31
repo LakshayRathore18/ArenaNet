@@ -18,4 +18,4 @@
 
 **Consequences.** One debugger can trace an entire turn. One stalled loop affects every room, a restart ends all games, and Python object allocation or JSON encoding might dominate. Extra workers create separate registries.
 
-**Revisit** after [a matched baseline](../TESTING.md) shows the target is missed repeatedly. If profiles isolate simulation CPU, compare a small C++ implementation of the same pure step against identical fixtures, including conversion cost. If writes or JSON dominate, a faster game loop alone would miss the cause.
+**Revisit** after [a matched baseline](../guides/TESTING.md) shows the target is missed repeatedly. If profiles isolate simulation CPU, compare a small C++ implementation of the same pure step against identical fixtures, including conversion cost. If writes or JSON dominate, a faster game loop alone would miss the cause.

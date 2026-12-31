@@ -1,6 +1,6 @@
 # Testing and benchmarks
 
-For commands, start with the [developer guide](guides/DEVELOPMENT.md). For local setup and verification see the [README](../README.md#run-locally) and [execution evidence](project/HANDOFF.md#implementation-evidence). The numbers below define workloads, rule fixtures and proposed benchmark targets. A number may move to the results section only with a reproducible benchmark. [Roadmap](project/ROADMAP.md) · [Protocol and rules](architecture/REFERENCE.md)
+For commands, start with the [developer guide](DEVELOPMENT.md). For local setup and verification see the [README](../../README.md#run-locally) and [execution evidence](../project/HANDOFF.md#implementation-evidence). The numbers below define workloads, rule fixtures and proposed benchmark targets. A number may move to the results section only with a reproducible benchmark. [Roadmap](../project/ROADMAP.md) · [Protocol and rules](../architecture/REFERENCE.md)
 
 ## Deterministic fixtures
 
@@ -8,7 +8,7 @@ For the browser game run `python -m pytest -q tests/unit/test_hockey.py`. Verify
 
 ### Original Grid Duel workload
 
-Run `python -m pytest -q tests/unit/test_game.py` for [the Phase 1 tests](../tests/unit/test_game.py). They compare every state for seeds 7, 42 and 101 under reversed input order and exchanged player seats, including the winner. The turn selection and acknowledgement fixture below belongs to the Phase 2 room tests. Number moves from 1. Apply listed turns just before the numbered move. Never advance a finished game.
+Run `python -m pytest -q tests/unit/test_game.py` for [the Phase 1 tests](../../tests/unit/test_game.py). They compare every state for seeds 7, 42 and 101 under reversed input order and exchanged player seats, including the winner. The turn selection and acknowledgement fixture below belongs to the Phase 2 room tests. Number moves from 1. Apply listed turns just before the numbered move. Never advance a finished game.
 
 | Fixture | Input | Expected result |
 |---|---|---|
@@ -42,9 +42,9 @@ Test the room with an injected monotonic clock, then separately through a real s
 
 ### Run the network and recovery tests
 
-`python -m pytest -q` runs the protocol, room, registry and gateway tests alongside the game and health checks. These use an injected clock or in-process WebSockets. The [pressure tests](../tests/integration/test_pressure.py) hold a sender in an ASGI send, fill a command queue, flood a connection with malformed messages, cancel a handshake and check cleanup during shutdown. The blocked sender test checks one queued snapshot and continued ticks in a second room.
+`python -m pytest -q` runs the protocol, room, registry and gateway tests alongside the game and health checks. These use an injected clock or in-process WebSockets. The [pressure tests](../../tests/integration/test_pressure.py) hold a sender in an ASGI send, fill a command queue, flood a connection with malformed messages, cancel a handshake and check cleanup during shutdown. The blocked sender test checks one queued snapshot and continued ticks in a second room.
 
-Enable `ARENA_RUN_LIVE=1` to exercise real TCP connections and transport settings. The live tests cover concurrent matches, retention, pre-upgrade refusal, fragmented oversize data, graceful shutdown, seat resume and socket replacement. The heartbeat case pauses transport reads until the server detects the missing pong, then confirms the seat still has a fresh grace window. [Local instructions](guides/DEVELOPMENT.md#try-a-networked-match)
+Enable `ARENA_RUN_LIVE=1` to exercise real TCP connections and transport settings. The live tests cover concurrent matches, retention, pre-upgrade refusal, fragmented oversize data, graceful shutdown, seat resume and socket replacement. The heartbeat case pauses transport reads until the server detects the missing pong, then confirms the seat still has a fresh grace window. [Local instructions](DEVELOPMENT.md#try-a-networked-match)
 
 ## Browser checks
 
@@ -52,7 +52,7 @@ Run the delayed join and delayed host cases with Edge on loopback. Delay the emu
 
 Hold a drag or key through countdown and verify movement before the opening shot. A tap released during countdown must send nothing. Check dialog titles and actions for unavailable rooms, reconnects, forfeit and both players' final outcomes. Escape should return focus to the invite input after an invalid code. Verify that View result restores the rematch controls and that a new round dismisses the result.
 
-The browser tests use independent Playwright contexts against a running server. They check invites and errors, mouse and keyboard control, a touch drag on a rotated rink, small portrait and landscape layouts, shared scores and terminal state, same-room rematch, forfeit, replacement and refresh. A mocked socket checks movement before acknowledgement, stale revision rejection and stopping after a stalled feed. Set `ARENA_BROWSER_MEASURE=1` to time focused keydown and emulated pointerdown through the first movement draw and first acknowledged draw. [Browser tests](../tests/browser/browser.test.js) · [Run instructions](guides/DEVELOPMENT.md#run-the-browser-tests)
+The browser tests use independent Playwright contexts against a running server. They check invites and errors, mouse and keyboard control, a touch drag on a rotated rink, small portrait and landscape layouts, shared scores and terminal state, same-room rematch, forfeit, replacement and refresh. A mocked socket checks movement before acknowledgement, stale revision rejection and stopping after a stalled feed. Set `ARENA_BROWSER_MEASURE=1` to time focused keydown and emulated pointerdown through the first movement draw and first acknowledged draw. [Browser tests](../../tests/browser/browser.test.js) · [Run instructions](DEVELOPMENT.md#run-the-browser-tests)
 
 The delayed-block test replays a two-tick delay with a controlled clock. Check paddle and puck separation, input through a 202 ms gap, suspension beyond 250 ms, recovery and interpolation under early and burst arrivals. The phone test checks Stats on a 320 px display. During human play, enable Stats, steer and record Input and FPS if a missed block occurs. Note whether the paddle was stationary or moving.
 
@@ -60,7 +60,7 @@ The delayed-block test replays a two-tick delay with a controlled clock. Check p
 
 The owner waived the detailed match record for this release. Use this checklist for future human playtests. Keep automated results separate.
 
-Use **two people with two independently focused browsers**. A laptop and a phone can play together using keyboard and touch controls. Follow the [two-device guide](guides/TWO_DEVICE_DEMO.md) to set the server origin, verify the connection and remove the temporary firewall rule if needed.
+Use **two people with two independently focused browsers**. A laptop and a phone can play together using keyboard and touch controls. Follow the [two-device guide](TWO_DEVICE_DEMO.md) to set the server origin, verify the connection and remove the temporary firewall rule if needed.
 
 1. A creates a room and shares just the code. B joins. Confirm seat labels, countdown and sides. A third independent context must fail to join.
 2. Have each human move the paddle visibly. Confirm the other person sees it. Compare terminal tick, score, winner and reason. Both people select Rematch and verify a fresh round with the same seats.
@@ -69,7 +69,7 @@ Use **two people with two independently focused browsers**. A laptop and a phone
 
 ## Hosted playtest checks
 
-Run `python -m pytest -q tests/integration/test_render.py` to check the assigned HTTPS origin, rejection of other origins, missing URL, explicit override and hidden metrics behind a loopback proxy. These use simulated environment variables. After [deployment](guides/RENDER.md) check the public page, 200 from `/healthz`, 404 from `/metrics` and a live create and join on two devices. Compare phone steering on Wi-Fi and mobile data in separate games. Record freezes and the terminal tick, score, winner and rematch separately from automated results.
+Run `python -m pytest -q tests/integration/test_render.py` to check the assigned HTTPS origin, rejection of other origins, missing URL, explicit override and hidden metrics behind a loopback proxy. These use simulated environment variables. After [deployment](RENDER.md) check the public page, 200 from `/healthz`, 404 from `/metrics` and a live create and join on two devices. Compare phone steering on Wi-Fi and mobile data in separate games. Record freezes and the terminal tick, score, winner and rematch separately from automated results.
 
 ## P5 measurement contract
 
@@ -99,7 +99,7 @@ The following workload measures the original Grid Duel protocol. Use a separate 
 
 Use loopback-only GET /metrics with aggregate JSON counters and gauges. Include open sockets, active rooms by phase, admissions by result, turns received/consumed/rejected, snapshots sent/replaced, payload bytes, command queue peak, disconnects by cause, resumes, completions, timeouts and overruns. For lateness and step duration keep cumulative histogram counts at 1, 2, 5, 10, 20, 50, 100, 200, 500 ms and overflow. Subtract start counts from end counts. Report a bucket upper bound for percentiles, never invented precision. For raw driver samples use nearest rank, sorted item ceil(p × n) counting from 1. Report individual trial percentiles and ranges, never average percentiles. An empty sample is unavailable.
 
-Use structured lifecycle logs with timestamp, event, match UUID, phase, tick and reason where applicable. No raw messages, tokens, invite codes or high-cardinality metric labels. Keep metrics private even during LAN play. Use nonblocking or low-volume logging. [Research notes](architecture/RESEARCH.md#engineering-evidence-and-its-limits) explain timing and workload bias.
+Use structured lifecycle logs with timestamp, event, match UUID, phase, tick and reason where applicable. No raw messages, tokens, invite codes or high-cardinality metric labels. Keep metrics private even during LAN play. Use nonblocking or low-volume logging. [Research notes](../architecture/RESEARCH.md#engineering-evidence-and-its-limits) explain timing and workload bias.
 
 ### Reproduce the measurements
 
@@ -111,7 +111,7 @@ For the current air hockey response proxy, start the normal server, set `ARENA_B
 
 ## Results register
 
-The [air hockey checks](project/HANDOFF.md#implementation-evidence) cover simulated desktop and mobile play, delays and recovery. The 2026-12-30 Windows Grid Duel baseline covers nine five-minute windows at 1, 5 and 10 requested pairs. The report includes the machine, source manifest, raw evidence archive and reproduction commands. [Loopback baseline](benchmarks/2026-12-30-loopback.md)
+The [air hockey checks](../project/HANDOFF.md#implementation-evidence) cover simulated desktop and mobile play, delays and recovery. The 2026-12-30 Windows Grid Duel baseline covers nine five-minute windows at 1, 5 and 10 requested pairs. The report includes the machine, source manifest, raw evidence archive and reproduction commands. [Loopback baseline](../benchmarks/2026-12-30-loopback.md)
 
 - Record revision and dirty state, date, CPU model and core count, RAM, OS and WSL limits, Python and package versions, browser where relevant, transport settings, workers, log level, storage state, driver host and network.
 - Include exact setup and trial commands, seeds, warmup, windows, actual concurrency over time, sample counts, percentiles, throughput, CPU and memory, recovery outcomes, correctness failures and excluded samples with reasons.

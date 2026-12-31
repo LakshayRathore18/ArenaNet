@@ -6,7 +6,7 @@
 
 **Choice.** Use a 30 Hz authoritative rink with four collision substeps per tick, full replaceable snapshots and the existing room, reconnect and rematch paths. Send bounded paddle targets. Preview the local paddle at display cadence and interpolate recent server positions for the opponent and puck. Stop preview on stale data. Both players defend the near goal. The server alone decides hits and goals. Preserve the original v1 messages for existing clients and benchmarks. The browser explicitly requests hockey on admission.
 
-**Costs and review.** More frequent snapshots cost CPU and bandwidth. Local preview can disagree briefly with a server hit. Compare input to local draw and acknowledged position, test a stalled stream and compare both terminal states. Revisit if the two-device check shows persistent correction jumps, missed hits or room overruns. [Verification](../TESTING.md#browser-checks)
+**Costs and review.** More frequent snapshots cost CPU and bandwidth. Local preview can disagree briefly with a server hit. Compare input to local draw and acknowledged position, test a stalled stream and compare both terminal states. Revisit if the two-device check shows persistent correction jumps, missed hits or room overruns. [Verification](../guides/TESTING.md#browser-checks)
 
 ## P3.9 amendment · Adopted 2026-12-30
 

@@ -1,6 +1,6 @@
 # ArenaNet project tracker
 
-[Live game](https://arenanet.onrender.com/) · [Roadmap](docs/project/ROADMAP.md) · [Verification history](docs/project/HANDOFF.md) · [Architecture](docs/architecture/README.md)
+[Live game](https://arenanet.onrender.com/) · [Roadmap](docs/project/ROADMAP.md) · [Verification history](docs/project/HANDOFF.md) · [Architecture](docs/README.md)
 
 This is the only task status list. The release covers two human players, private invites, reconnects and rematches. Rooms live in memory. A computer opponent and persistent results are outside this release.
 
@@ -11,6 +11,7 @@ This is the only task status list. The release covers two human players, private
 | P7.1 | DONE | Verify a fresh setup, gameplay, recovery and restart |
 | P7.2 | DONE | Organize the repository, update the README and explain the game architecture |
 | P7.3 | DONE | Check the release files and record evidence and limitations |
+| P7.4 | DONE | Consolidate the project walkthrough and interview Q&A into two main documents |
 
 **Status key** · TODO, IN_PROGRESS, DONE or BLOCKED. DEFERRED records an explicit scope decision. P3.4 refers to a written record of the human match. The owner chose to skip that record, so automated checks remain separate.
 

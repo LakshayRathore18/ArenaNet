@@ -1,6 +1,6 @@
 # Technical reference
 
-ArenaNet serves a browser lobby and runs invite-only, server-authoritative matches over WebSockets. Rooms and results live in memory. Start with the [illustrated walkthrough](README.md). See [research](RESEARCH.md), [decisions](../adr/README.md) and [tests](../TESTING.md).
+ArenaNet serves a browser lobby and runs invite-only, server-authoritative matches over WebSockets. Rooms and results live in memory. Start with the [illustrated walkthrough](../README.md). See [research](RESEARCH.md), [decisions](../adr/README.md) and [tests](../guides/TESTING.md).
 
 ## Deployment and ownership
 
@@ -136,7 +136,7 @@ After welcome the browser stores the code and token in the tab's `sessionStorage
 
 ## Scheduling and pressure
 
-The [air hockey sequence](README.md#from-the-invite-to-the-first-serve) shows the browser startup checks. The following example is for the original Grid Duel benchmark. Both games use the same queue and sender limits.
+The [air hockey sequence](../README.md#from-the-invite-to-the-first-serve) shows the browser startup checks. The following example is for the original Grid Duel benchmark. Both games use the same queue and sender limits.
 
 ~~~mermaid
 sequenceDiagram
@@ -162,11 +162,11 @@ Schedule steps from absolute deadlines spaced 1/30 s apart for hockey and 100 ms
 
 Publish a full snapshot on every transition and active tick. Serialize once. Give each connection a private welcome followed by a single replaceable pending snapshot and a dedicated sender. A terminal snapshot replaces older pending state and stays available until retention ends. Close a sender blocked for 2 s. Its disconnect pauses an active match. Other rooms keep their own deadlines. Transport buffers still consume memory.
 
-Start with 100 rooms, 256 accepted sockets including those waiting for a first message, a 5 s admission timeout, a 512-byte inbound limit at transport and model boundaries, and 30 incoming ready, paddle, turn or rematch commands per second per connection in a fixed monotonic window. Require exactly one listed Origin. Reject invalid origins or excess connections before upgrade with HTTP 403. On an accepted socket use 1008 for malformed input, 1009 for oversized messages and 1013 for overload. The transport can close an oversized message before any JSON error is sent. The supported [launch command](../../README.md#run-locally) selects Uvicorn's legacy WebSocket backend for its configurable receive queue. The limits bound local resources. See the [measurement register](../TESTING.md#results-register) for tested tiers.
+Start with 100 rooms, 256 accepted sockets including those waiting for a first message, a 5 s admission timeout, a 512-byte inbound limit at transport and model boundaries, and 30 incoming ready, paddle, turn or rematch commands per second per connection in a fixed monotonic window. Require exactly one listed Origin. Reject invalid origins or excess connections before upgrade with HTTP 403. On an accepted socket use 1008 for malformed input, 1009 for oversized messages and 1013 for overload. The transport can close an oversized message before any JSON error is sent. The supported [launch command](../../README.md#run-locally) selects Uvicorn's legacy WebSocket backend for its configurable receive queue. The limits bound local resources. See the [measurement register](../guides/TESTING.md#results-register) for tested tiers.
 
 ## Observability
 
-The loopback-only `/metrics` endpoint exposes aggregate process counters, room counts by phase and cumulative timing histograms. Tick lateness, game step time and serialization time have separate histograms. Application bytes count successful WebSocket text sends. Disconnect causes reflect what the gateway can observe, so a transport timeout can appear as a generic transport close. Room lifecycle logs include UTC timestamp, match UUID, phase, tick and reason where applicable. [Measurement contract](../TESTING.md#p5-measurement-contract)
+The loopback-only `/metrics` endpoint exposes aggregate process counters, room counts by phase and cumulative timing histograms. Tick lateness, game step time and serialization time have separate histograms. Application bytes count successful WebSocket text sends. Disconnect causes reflect what the gateway can observe, so a transport timeout can appear as a generic transport close. Room lifecycle logs include UTC timestamp, match UUID, phase, tick and reason where applicable. [Measurement contract](../guides/TESTING.md#p5-measurement-contract)
 
 ## Storage and growth
 

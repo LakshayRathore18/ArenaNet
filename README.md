@@ -2,7 +2,7 @@
 
 **Real-time air hockey for two players.** Open a room, send a friend the invite code and race to five goals. Play across a phone and a laptop using the same link.
 
-**[Play ArenaNet on Render ↗](https://arenanet.onrender.com/)** · [How it works](docs/architecture/README.md) · [Run locally](#run-locally) · [Documentation](docs/README.md)
+**[Play ArenaNet on Render ↗](https://arenanet.onrender.com/)** · [Project walkthrough](docs/README.md) · [Interview Q&A](docs/INTERVIEW.md) · [Run locally](#run-locally)
 
 [![ArenaNet lobby with the air hockey rink, Create room button and invite code field](docs/assets/lobby.png)](https://arenanet.onrender.com/)
 
@@ -26,17 +26,9 @@ Both screens show **tick 41** of the same live session. Find the white puck near
 
 ## How it works
 
-![Player A and player B send paddle targets to one Python room, which moves the puck, checks hits and returns the board to both browsers](docs/assets/room-flow.svg)
+Each browser sends paddle targets over a WebSocket. One Python task per room moves both paddles, calculates the puck's path and sends the current rink back to both players. The browser previews local movement so steering feels responsive.
 
-The browser sends **where you want the paddle to go**. One Python task per room applies both players’ targets, moves the puck and decides goals. A tick is one step of this calculation. The room aims for 30 ticks per second.
-
-- **Fast controls.** The browser previews your paddle immediately. It blends recent updates to animate the puck and opponent.
-- **Shared start.** Both screens confirm they can draw the rink. The server keeps the opening puck centered until both browsers receive live updates.
-- **Recovery.** Each update describes the entire rink. After a brief disconnect, the same tab can reclaim its seat and redraw the current state.
-
-FastAPI serves the HTML, CSS and JavaScript. WebSockets carry moves and updates. Canvas draws the rink. One Uvicorn worker keeps all rooms in memory, so a restart or redeploy ends active games. No accounts, database or frontend build are required.
-
-[Follow one shot through the code](docs/architecture/README.md) · [Message formats and timing](docs/architecture/REFERENCE.md#wire-contract)
+[Follow the match from invite to rematch](docs/README.md) · [Practice explaining the design](docs/INTERVIEW.md)
 
 ## Run locally
 
@@ -94,7 +86,7 @@ The default suite skips the optional live socket tests. The [developer guide](do
 | [web/](web/) | Lobby, input, canvas rendering and result dialogs |
 | [tests/](tests/) | [Unit](tests/unit/), [integration](tests/integration/) and [browser](tests/browser/) checks |
 | [tools/](tools/) | Local load generator, benchmark server and result summaries |
-| [docs/](docs/README.md) | Architecture, setup guides, decisions and verification history |
+| [docs/](docs/README.md) | Project walkthrough, interview Q&A and supporting references |
 | [render.yaml](render.yaml) | Single-worker Render deployment |
 
-[Design decisions](docs/adr/README.md) · [Testing guide](docs/TESTING.md) · [Project tracker](TODO.md)
+[Design decisions](docs/adr/README.md) · [Testing guide](docs/guides/TESTING.md) · [Project tracker](TODO.md)

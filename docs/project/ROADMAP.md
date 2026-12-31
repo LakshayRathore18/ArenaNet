@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-The [tracker](../../TODO.md) holds current status. This roadmap preserves the original phase goals, including the Grid Duel prototype. [Air hockey](../architecture/README.md) replaced the browser game in P3.7. The [technical reference](../architecture/REFERENCE.md) describes current behavior. See [testing](../TESTING.md) and [run history](HANDOFF.md) for evidence.
+The [tracker](../../TODO.md) holds current status. This roadmap preserves the original phase goals, including the Grid Duel prototype. [Air hockey](../README.md) replaced the browser game in P3.7. The [technical reference](../architecture/REFERENCE.md) describes current behavior. See [testing](../guides/TESTING.md) and [run history](HANDOFF.md) for evidence.
 
 ## P0 · Reproducible local skeleton
 
@@ -18,7 +18,7 @@ The [tracker](../../TODO.md) holds current status. This roadmap preserves the or
 
 - P1.1 **Model the starting board**. Define direction vectors, player and board state, initialization and bounds checks. Assert exact starts, initial occupancy, tick zero and independence of two instances.
 - P1.2 **Resolve simultaneous moves**. Implement a pure step(state, turns) using the two-destination rule. Table-test straight, turn, reversal, boundary, own trail, opposing trail, same target, swap, one or both crashing and terminal immutability.
-- P1.3 **Verify determinism and the limit**. Replay a seeded stream twice and compare each state. Reverse seat iteration to check order independence. Test tick 200 both safe and with impact using the [long route](../TESTING.md#deterministic-fixtures). Assert two additional occupied cells on every safe step and no out-of-range writes.
+- P1.3 **Verify determinism and the limit**. Replay a seeded stream twice and compare each state. Reverse seat iteration to check order independence. Test tick 200 both safe and with impact using the [long route](../guides/TESTING.md#deterministic-fixtures). Assert two additional occupied cells on every safe step and no out-of-range writes.
 
 **Exit evidence.** Tests pass including no-input draw on tick 28. Investigate off-by-one bounds or sequential mutation if swapping seat order changes the outcome. Explain simultaneous resolution and why a pure function is easy to replay.
 
@@ -69,7 +69,7 @@ The [tracker](../../TODO.md) holds current status. This roadmap preserves the or
 
 - P5.1 **Instrument the server**. Implement local /metrics and structured logs per testing plan. Track connections, rooms by phase, tick lateness, overruns, queue pressure, sent bytes and disconnect causes. Test counters under normal and failed admissions, bounded labels and secret redaction.
 - P5.2 **Build the load driver**. Add tools/load.py with configurable pair count, duration, warmup, seed and server URL. Support `python tools/load.py --url ws://127.0.0.1:8000/ws --pairs 1 --warmup 30 --duration 300 --seed 42`. Supply the corresponding HTTP Origin. Pair clients, steer legally, recreate finished rooms and validate common revisions, terminal outcomes and exact ack timings. Record missed samples and client health. Test one pair and a forced divergence fixture.
-- P5.3 **Run and publish the baseline**. Follow TESTING.md for ramp, repetition, environment capture and failure cases. Collect process CPU and memory, throughput, percentiles and raw evidence outside tracked secrets. Distinguish requested and achieved concurrency. Include time in countdown, pauses and retained rooms.
+- P5.3 **Run and publish the baseline**. Follow the [measurement contract](../guides/TESTING.md#p5-measurement-contract) for ramp, repetition, environment capture and failure cases. Collect process CPU and memory, throughput, percentiles and raw evidence outside tracked secrets. Distinguish requested and achieved concurrency. Include time in countdown, pauses and retained rooms.
 - P5.4 **Evaluate one bottleneck**. Compare observations to proposed targets. If warranted profile, change one variable and repeat identical trials. Otherwise document headroom and defer optimization. Preserve unfavorable runs and limitations.
 
 **Exit evidence.** A reproducible report names the machine, configuration, workload, observations and limits. Correctness failures require repair and rerun. A missed speed target is a finding. Check generator saturation, reconnect churn and retention caps before attributing delays to Python. Explain percentiles, throughput and capacity limits.
@@ -91,5 +91,6 @@ The [tracker](../../TODO.md) holds current status. This roadmap preserves the or
 - P7.1 **Repeat from a fresh checkout**. Follow README in a clean checkout or a clean copy of the source tree if still unversioned. Run all default checks and optional integration tests if enabled. Exercise refresh recovery, grace expiry, parallel rooms, the terminal verdict, process restart and clean shutdown. Label automated sessions separately from human play.
 - P7.2 **Reconcile documentation**. Update architecture, ADRs, demo script, testing report and interview notes to match observed behavior. Cross-check every numeric claim against recorded runs. Label unbuilt alternatives and storage status.
 - P7.3 **Close the handoff**. Record final environment, revision, commands, outcomes, known issues and deferred work. Confirm no secrets or generated environments tracked. Verify checklist against evidence and link the runnable instructions.
+- P7.4 **Simplify the reading path**. Put the architecture and end-to-end game flows in the [project walkthrough](../README.md). Collect interview answers, the demo script and lessons in [Interview Q&A](../INTERVIEW.md). Keep detailed contracts, tests and evidence available through those guides.
 
 **Exit evidence.** A reader can reproduce the demo and explain one failure trace and one benchmark limitation. Fix undocumented setup dependencies, inconsistent diagrams and unverifiable claims before closing. Explain the next scaling step and what observation would trigger it.

@@ -49,7 +49,7 @@ On native Windows, the benchmark runner starts and stops its own servers on loop
 python -m tools.summarize .bench/phase5-baseline
 ```
 
-The original Grid Duel workload met both latency targets at ten pairs in three trials. See the workload, thresholds and per-trial results. [Measurement contract](../TESTING.md#p5-measurement-contract) · [Loopback baseline](../benchmarks/2026-12-30-loopback.md)
+The original Grid Duel workload met both latency targets at ten pairs in three trials. See the workload, thresholds and per-trial results. [Measurement contract](TESTING.md#p5-measurement-contract) · [Loopback baseline](../benchmarks/2026-12-30-loopback.md)
 
 ## Run the browser tests
 
