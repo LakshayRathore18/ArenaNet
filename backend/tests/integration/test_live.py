@@ -6,6 +6,7 @@ import os
 import re
 import sys
 from contextlib import AsyncExitStack
+from pathlib import Path
 from time import perf_counter
 
 import pytest
@@ -70,6 +71,7 @@ async def live_server(tmp_path):
             "-u",
             "-c",
             SERVER,
+            cwd=Path(__file__).resolve().parents[2],
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=stream,

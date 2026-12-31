@@ -14,12 +14,12 @@ ArenaNet is a two-player air hockey game and a small backend that a student can 
 
 | Concern | Location |
 | --- | --- |
-| HTTP, WebSocket admission, validation and room lookup | [app/](app/) · main, gateway, protocol and registry |
-| Timing, pauses, seat recovery and rematches | [app/room.py](app/room.py) |
-| Air hockey physics | [app/hockey.py](app/hockey.py) |
-| Original Grid Duel fixtures and load workload | [app/game.py](app/game.py) and [tools/](tools/) |
-| Browser input, drawing, lobby and dialogs | [web/](web/) |
-| Fast checks, connections and real browser behavior | [Unit](tests/unit/), [integration](tests/integration/) and [browser](tests/browser/) tests |
+| HTTP, WebSocket admission, validation and room lookup | [backend/app/](backend/app/) · main, gateway, protocol and registry |
+| Timing, pauses, seat recovery and rematches | [backend/app/room.py](backend/app/room.py) |
+| Air hockey physics | [backend/app/hockey.py](backend/app/hockey.py) |
+| Original Grid Duel fixtures and load workload | [backend/app/game.py](backend/app/game.py) and [backend/tools/](backend/tools/) |
+| Browser input, drawing, lobby and dialogs | [frontend/](frontend/) |
+| Fast checks, connections and real browser behavior | [Unit](backend/tests/unit/), [integration](backend/tests/integration/) and [browser](frontend/tests/browser/) tests |
 | Player and developer docs | [README](README.md), [guides](docs/guides/), [architecture](docs/README.md) and [assets](docs/assets/) |
 
 ## Engineering rules

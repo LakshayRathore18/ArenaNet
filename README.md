@@ -46,9 +46,9 @@ cd ArenaNet
 ```powershell
 python -m venv .venv
 $env:Path = "$PWD\.venv\Scripts;$env:Path"
-python -m pip install -r requirements.txt
-npm.cmd ci --prefix web
-npm.cmd --prefix web run build
+python -m pip install -r backend/requirements.txt
+npm.cmd ci --prefix frontend
+npm.cmd --prefix frontend run build
 ```
 
 **Linux, macOS or WSL** · Use a separate virtual environment for each operating system.
@@ -56,15 +56,15 @@ npm.cmd --prefix web run build
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
-npm ci --prefix web
-npm --prefix web run build
+python -m pip install -r backend/requirements.txt
+npm ci --prefix frontend
+npm --prefix frontend run build
 ```
 
 **Start the server** in the same terminal.
 
 ```sh
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --ws websockets --ws-max-size 512 --ws-max-queue 16 --ws-ping-interval 5 --ws-ping-timeout 5
+python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --workers 1 --ws websockets --ws-max-size 512 --ws-max-queue 16 --ws-ping-interval 5 --ws-ping-timeout 5
 ```
 
 Open [127.0.0.1:8000](http://127.0.0.1:8000/) in two separate browser windows. Use that exact address so the WebSocket origin matches. Check [server health](http://127.0.0.1:8000/healthz) if the page fails to load. Press Ctrl+C to stop.
@@ -86,13 +86,28 @@ The default suite skips the optional live socket tests. The [developer guide](do
 
 ## Repository guide
 
-| Path | What lives here |
-| --- | --- |
-| [app/](app/) | Python server, WebSocket handling, room ownership and game rules |
-| [web/](web/) | React screens, WebSocket session, input and canvas rendering |
-| [tests/](tests/) | [Unit](tests/unit/), [integration](tests/integration/) and [browser](tests/browser/) checks |
-| [tools/](tools/) | Local load generator, benchmark server and result summaries |
-| [docs/](docs/README.md) | Project walkthrough, interview Q&A and supporting references |
-| [render.yaml](render.yaml) | Single-worker Render deployment |
+The [frontend](frontend/) and [backend](backend/) each own their dependencies and tests. Run the setup commands above from the repository root. FastAPI serves the built client and the WebSocket from one address.
+
+```text
+ArenaNet/
+├── backend/
+│   ├── app/             FastAPI, WebSockets, rooms and game rules
+│   ├── tests/           Unit and integration tests
+│   ├── tools/           Load driver, benchmark runner and reports
+│   ├── pyproject.toml
+│   └── requirements.txt
+├── frontend/
+│   ├── src/             React screens, styles and browser session
+│   │   └── game/        Rink input and canvas rendering
+│   ├── tests/browser/   Playwright scenarios
+│   ├── index.html
+│   ├── package.json
+│   └── vite.config.js
+├── docs/                Walkthrough, guides and engineering decisions
+├── pytest.ini           Test discovery from the repository root
+└── render.yaml          Build and start commands for one web service
+```
+
+To follow a paddle movement, start with [browser input](frontend/src/game/rink.js), then open the [session](frontend/src/session.js), [WebSocket gateway](backend/app/gateway.py), [room](backend/app/room.py) and [physics](backend/app/hockey.py).
 
 [Design decisions](docs/adr/README.md) · [Testing guide](docs/guides/TESTING.md) · [Project tracker](TODO.md)

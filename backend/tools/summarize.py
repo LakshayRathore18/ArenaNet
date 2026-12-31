@@ -6,7 +6,7 @@ from math import ceil
 from pathlib import Path
 from statistics import mean
 
-from tools.load import percentile
+from .load import percentile
 
 MIB = 1024 * 1024
 CORRECTNESS_KEYS = (

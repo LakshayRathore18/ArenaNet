@@ -43,7 +43,7 @@ def test_missing_browser_build_leaves_health_available(tmp_path, monkeypatch):
         assert client.get("/healthz").status_code == 200
         response = client.get("/")
         assert response.status_code == 503
-        assert "npm --prefix web run build" in response.json()["detail"]
+        assert "npm --prefix frontend run build" in response.json()["detail"]
 
 
 def test_unknown_path_returns_404():

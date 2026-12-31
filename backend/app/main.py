@@ -12,7 +12,7 @@ from app.gateway import Gateway
 from app.registry import Registry
 
 DEFAULT_ORIGIN = "http://127.0.0.1:8000"
-WEB_BUILD_DIR = Path(__file__).resolve().parent.parent / "web" / "dist"
+WEB_BUILD_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
 @asynccontextmanager
@@ -47,7 +47,7 @@ def create_app() -> FastAPI:
         if not page.is_file():
             raise HTTPException(
                 status_code=503,
-                detail="Build the frontend with npm --prefix web run build.",
+                detail="Build the frontend with npm --prefix frontend run build.",
             )
         return FileResponse(page, headers={"Cache-Control": "no-cache"})
 

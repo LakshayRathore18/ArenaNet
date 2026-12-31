@@ -6,7 +6,7 @@ ArenaNet serves a browser lobby and runs invite-only, server-authoritative match
 
 Uvicorn starts one FastAPI application. Its lifespan creates a registry and gateway on startup and shuts down the registry on exit. `GET /healthz` returns HTTP 200 and `{"status":"ok"}` while ready, or 503 outside the active lifespan.
 
-Vite builds the React client to `web/dist`. FastAPI serves the entry at `/` and its generated files under `/assets/`. The HTML revalidates on reload. A missing build returns 503 at `/` while the health and WebSocket routes can still start for backend checks.
+Vite builds the React client to `frontend/dist`. FastAPI serves the entry at `/` and its generated files under `/assets/`. The HTML revalidates on reload. A missing build returns 503 at `/` while the health and WebSocket routes can still start for backend checks.
 
 Use Python 3.12, one event loop and one worker without auto-reload during matches. Start on 127.0.0.1:8000. For two devices, explicitly bind a LAN-reachable address, check Windows/WSL reachability and restrict ingress to the trusted private network. Serve both clients from the same address, configure the exact HTTP origin including port, and derive the socket URL from the page. If WSL networking blocks LAN access, run the same app natively on Windows. Plain HTTP/WS is for isolated testing only. Require HTTPS/WSS before using an untrusted network. Keep diagnostics local.
 
@@ -20,7 +20,7 @@ Every hockey room and rematch starts with `new_rink()`. In SYNCING the room requ
 
 In RUNNING the server accepts paddle targets and holds the puck at center for at least 30 ticks. On tick 6 request a live confirmation. Each browser waits for a paint opportunity and a subsequent update. Until both confirm, keep at least 12 ticks on the opening hold while paddles can move. Each readiness stage (initial sync and live confirmation) has a ten-second timeout. Failure ends the round without a winner and permits a rematch. The opening velocity is (22, 240) units per second toward A. An untouched paddle returns this shot. Subsequent serves retain the shorter 21-tick hold and the original speed.
 
-The server models a [rink](../../app/hockey.py) 480 units wide and 720 high with origin at the top left. A defends the bottom and B defends the top. The server takes each seat's latest target at 30 Hz. The paddles start at (240,620) and (240,100), have radius 30 and move up to 1200 units per second toward the last accepted target. Clamp x to 62–418, A's y to 406–658 and B's y to 62–314. This reserves room for the puck at the rails and center.
+The server models a [rink](../../backend/app/hockey.py) 480 units wide and 720 high with origin at the top left. A defends the bottom and B defends the top. The server takes each seat's latest target at 30 Hz. The paddles start at (240,620) and (240,100), have radius 30 and move up to 1200 units per second toward the last accepted target. Clamp x to 62–418, A's y to 406–658 and B's y to 62–314. This reserves room for the puck at the rails and center.
 
 Four equal substeps per update bound relative travel to 17.5 units per substep. For each paddle, sweep the radius-16 puck in the paddle's moving frame. Find the first approaching contact at a center distance of 46, checking the starting half first. A tangent alone produces no impulse. Reflect relative velocity, cap speed at 900 and use the remaining substep for rebound travel. Push the puck clear if a faster paddle overtakes it. If both paddles pinch the rebound, hold it on the clear center line for that substep.
 
@@ -28,7 +28,7 @@ Bounce on rails except at the centered 208-unit mouths. A puck reaching the end 
 
 ### Original v1 Grid Duel workload
 
-In [app/game.py](../../app/game.py), `new_game()` creates a full two-seat board. `step(state, turns)` takes a mapping such as `{"A": "N"}` and returns a frozen game state with players `a` and `b`, occupied coordinate pairs, tick and outcome. The previous state stays intact. A missing or reversing turn continues straight. An unknown seat or direction on an active board raises `ValueError`. On a crash the direction records the attempted move. A terminal board is returned unchanged.
+In [backend/app/game.py](../../backend/app/game.py), `new_game()` creates a full two-seat board. `step(state, turns)` takes a mapping such as `{"A": "N"}` and returns a frozen game state with players `a` and `b`, occupied coordinate pairs, tick and outcome. The previous state stays intact. A missing or reversing turn continues straight. An unknown seat or direction on an active board raises `ValueError`. On a crash the direction records the attempted move. A terminal board is returned unchanged.
 
 The room selects inputs and tracks acknowledgements. It checks `is_reverse` against the starting heading before replacing a pending turn and handles session outcomes such as forfeits. The snapshot serializer converts coordinates to sorted cell indices.
 

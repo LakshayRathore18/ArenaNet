@@ -2,7 +2,7 @@
 
 **Adopted in Phase 2 · 2026-12-30** · [Scheduling contract](../architecture/REFERENCE.md#scheduling-and-pressure) · [Room loop study](../architecture/RESEARCH.md#source-audit)
 
-Phase 2 identifies each connection by its outbox. Phase 4 adds generation checks when a token can replace a connection. [Room tests](../../tests/unit/test_room.py) · [Registry tests](../../tests/unit/test_registry.py)
+Phase 2 identifies each connection by its outbox. Phase 4 adds generation checks when a token can replace a connection. [Room tests](../../backend/tests/unit/test_room.py) · [Registry tests](../../backend/tests/unit/test_registry.py)
 
 **Problem.** A join, expiry, turn and network failure can all become ready between two ticks. Waiting for a stalled socket can distort an unrelated match.
 

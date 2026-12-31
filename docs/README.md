@@ -31,14 +31,14 @@ flowchart TD
 
 | Layer | Job | Start reading |
 | --- | --- | --- |
-| React UI | Renders the lobby, match panel and native dialogs from session state. | [main.jsx](../web/main.jsx), [notice.jsx](../web/notice.jsx) |
-| Browser session | Opens the socket, handles create and join, tracks the current match and retries a lost connection. | [session.js](../web/session.js) |
-| Browser controls and drawing | Turns drag, taps and keys into targets. Previews the local paddle and draws the rink on a canvas. | [rink.js](../web/rink.js), [board.js](../web/board.js) |
-| FastAPI app | Serves the Vite build, exposes health and local diagnostics, and starts and shuts down room management. | [main.py](../app/main.py) |
-| WebSocket gateway and protocol | Checks page origin, message size, rate and JSON shape. Routes valid messages and manages the socket reader and sender. | [gateway.py](../app/gateway.py), [protocol.py](../app/protocol.py) |
-| Room registry | Creates invite codes, finds rooms and tracks their tasks until cleanup. | [registry.py](../app/registry.py) |
-| Room owner | Binds players to seats A and B. Checks which connection, match and phase a command belongs to. Schedules ticks, pauses and rematches. | [room.py](../app/room.py) |
-| Physics | Takes the current rink and both targets, then returns the next rink with positions, score and any goal outcome. | [hockey.py](../app/hockey.py) |
+| React UI | Renders the lobby, match panel and native dialogs from session state. | [main.jsx](../frontend/src/main.jsx), [notice.jsx](../frontend/src/notice.jsx) |
+| Browser session | Opens the socket, handles create and join, tracks the current match and retries a lost connection. | [session.js](../frontend/src/session.js) |
+| Browser controls and drawing | Turns drag, taps and keys into targets. Previews the local paddle and draws the rink on a canvas. | [rink.js](../frontend/src/game/rink.js), [board.js](../frontend/src/game/board.js) |
+| FastAPI app | Serves the Vite build, exposes health and local diagnostics, and starts and shuts down room management. | [main.py](../backend/app/main.py) |
+| WebSocket gateway and protocol | Checks page origin, message size, rate and JSON shape. Routes valid messages and manages the socket reader and sender. | [gateway.py](../backend/app/gateway.py), [protocol.py](../backend/app/protocol.py) |
+| Room registry | Creates invite codes, finds rooms and tracks their tasks until cleanup. | [registry.py](../backend/app/registry.py) |
+| Room owner | Binds players to seats A and B. Checks which connection, match and phase a command belongs to. Schedules ticks, pauses and rematches. | [room.py](../backend/app/room.py) |
+| Physics | Takes the current rink and both targets, then returns the next rink with positions, score and any goal outcome. | [hockey.py](../backend/app/hockey.py) |
 
 ## From the invite to the first serve
 

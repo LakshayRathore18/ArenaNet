@@ -64,10 +64,10 @@ A **tick** counts physics steps. A **revision** (`rev`) counts room updates, inc
 
 | If you want to see… | Read |
 | --- | --- |
-| How the browser opens the connection and reacts to `open`, `message` and `close` | [web/session.js](../web/session.js) |
-| Where FastAPI receives `/ws` and the gateway admits and validates connections | [app/main.py](../app/main.py) and [app/gateway.py](../app/gateway.py) |
-| How the server defines message shapes and versions | [app/protocol.py](../app/protocol.py) |
-| How input becomes a tick and how snapshots reach each sender | [app/room.py](../app/room.py) |
+| How the browser opens the connection and reacts to `open`, `message` and `close` | [frontend/src/session.js](../frontend/src/session.js) |
+| Where FastAPI receives `/ws` and the gateway admits and validates connections | [backend/app/main.py](../backend/app/main.py) and [backend/app/gateway.py](../backend/app/gateway.py) |
+| How the server defines message shapes and versions | [backend/app/protocol.py](../backend/app/protocol.py) |
+| How input becomes a tick and how snapshots reach each sender | [backend/app/room.py](../backend/app/room.py) |
 
 ## Why ArenaNet uses WebSockets
 

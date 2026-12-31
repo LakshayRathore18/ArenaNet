@@ -6,15 +6,15 @@ The [tracker](../../TODO.md) holds current status. This roadmap preserves the or
 
 **Goal and prerequisite.** From an approved empty application tree produce a runnable process. Requires Python 3.12, a browser and preferably WSL2 Ubuntu.
 
-- P0.1 **Create the Python project**. Add app/__init__.py, tests/, pyproject.toml, ignored virtual environment and generated-file rules. Use pip and venv. Declare FastAPI, Uvicorn with standard extras, pytest, pytest-asyncio, HTTPX, websockets and Ruff. Capture tested versions in a reproducible requirements file. Ensure a fresh install imports each dependency.
-- P0.2 **Serve a local health check**. Add app/main.py with create_app(), app and lifespan. Serve GET /healthz returning HTTP 200 and {"status":"ok"} when ready. Test through TestClient including shutdown and an unknown path.
-- P0.3 **Write and repeat the startup recipe**. Document fresh clone, virtual environment, install, python -m pytest -q, python -m ruff check ., python -m ruff format --check . and python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1. Repeat from a clean environment and probe with curl.
+- P0.1 **Create the Python project**. Add backend/app/__init__.py, backend/tests/, backend/pyproject.toml, ignored virtual environment and generated-file rules. Use pip and venv. Declare FastAPI, Uvicorn with standard extras, pytest, pytest-asyncio, HTTPX, websockets and Ruff. Capture tested versions in a reproducible requirements file. Ensure a fresh install imports each dependency.
+- P0.2 **Serve a local health check**. Add backend/app/main.py with create_app(), app and lifespan. Serve GET /healthz returning HTTP 200 and {"status":"ok"} when ready. Test through TestClient including shutdown and an unknown path.
+- P0.3 **Write and repeat the startup recipe**. Document fresh clone, virtual environment, install, python -m pytest -q, python -m ruff check ., python -m ruff format --check . and python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --workers 1. Repeat from a clean environment and probe with curl.
 
 **Exit evidence.** A second shell gets the expected JSON and checks pass. Diagnose wrong interpreter, occupied port or missing WebSocket dependency before adding features. Explain ASGI lifecycle and why workers have separate memory.
 
 ## P1 · Rules without networking
 
-**Goal and prerequisite.** P0 passing. Produce a deterministic app/game.py and tests/unit/test_game.py callable without a server.
+**Goal and prerequisite.** P0 passing. Produce a deterministic backend/app/game.py and backend/tests/unit/test_game.py callable without a server.
 
 - P1.1 **Model the starting board**. Define direction vectors, player and board state, initialization and bounds checks. Assert exact starts, initial occupancy, tick zero and independence of two instances.
 - P1.2 **Resolve simultaneous moves**. Implement a pure step(state, turns) using the two-destination rule. Table-test straight, turn, reversal, boundary, own trail, opposing trail, same target, swap, one or both crashing and terminal immutability.
@@ -26,9 +26,9 @@ The [tracker](../../TODO.md) holds current status. This roadmap preserves the or
 
 **Goal and prerequisite.** P1 stable. Produce a protocol and server playable by two scripted sockets. Use a controllable monotonic clock for room tests and a real Uvicorn process for transport tests.
 
-- P2.1 **Define v1 contracts**. Add strict protocol models and snapshot serializer. Set example frames in tests/unit/test_protocol.py. Verify round trip, unique occupied indices, no token in shared frames, malformed JSON, unsupported version, forged position, invalid seq and extra keys.
-- P2.2 **Implement the room owner**. Add app/room.py with bounded queue, seat identities, pending turns, immutable publications and deadlines. Implement WAITING, COUNTDOWN, RUNNING and FINISHED. Before P4 active disconnect forfeits. Test tick ordering, clock stalls, ack gaps, reversed input and timers without sleeps.
-- P2.3 **Implement registry and admission**. Create app/registry.py. Allocate UUID, secure invite and credentials. Handle code collision, room cap and conditional cleanup. Race two joins for B, require exactly one success. Verify unknown code, expired room and two independent boards.
+- P2.1 **Define v1 contracts**. Add strict protocol models and snapshot serializer. Set example frames in backend/tests/unit/test_protocol.py. Verify round trip, unique occupied indices, no token in shared frames, malformed JSON, unsupported version, forged position, invalid seq and extra keys.
+- P2.2 **Implement the room owner**. Add backend/app/room.py with bounded queue, seat identities, pending turns, immutable publications and deadlines. Implement WAITING, COUNTDOWN, RUNNING and FINISHED. Before P4 active disconnect forfeits. Test tick ordering, clock stalls, ack gaps, reversed input and timers without sleeps.
+- P2.3 **Implement registry and admission**. Create backend/app/registry.py. Allocate UUID, secure invite and credentials. Handle code collision, room cap and conditional cleanup. Race two joins for B, require exactly one success. Verify unknown code, expired room and two independent boards.
 - P2.4 **Connect the gateway**. Mount /ws with exact origin allowlist, message and rate limits, handshake timeout, connection cap, Uvicorn size settings and private welcome. Default to `http://127.0.0.1:8000` as the accepted Origin. Update the launch recipe and live tests to select `--ws websockets --ws-max-size 512 --ws-max-queue 16`. Wire one reader and one independent latest-snapshot sender per connection. Ensure disconnect is delivered on every exit and cancel companion tasks.
 - P2.5 **Exercise a live round**. Start a temporary single worker on a free loopback port. Drive create and join with two real WebSocket clients using the configured Origin. Send legal turns and verify identical shared revisions and final outcome. Repeat with two rooms and check cleanup after expiry and shutdown.
 
@@ -38,7 +38,7 @@ The [tracker](../../TODO.md) holds current status. This roadmap preserves the or
 
 **Goal and prerequisite.** P2 network gate passing. Provide a build-free browser demo and collect human evidence.
 
-- P3.1 **Build the lobby**. Serve web/index.html, style and JS. Add create, enter code, copyable invite, seat label, waiting, error and new-game controls. Derive /ws from page location. Show a failed join clearly. Test two independent browser contexts and a rejected third.
+- P3.1 **Build the lobby**. Serve frontend/index.html, style and JS. Add create, enter code, copyable invite, seat label, waiting, error and new-game controls. Derive /ws from page location. Show a failed join clearly. Test two independent browser contexts and a rejected third.
 - P3.2 **Render and steer**. Draw the 31×21 board with distinguishable heads and trails. Show phase, countdown, tick and result. Map arrows and WASD to directions, suppress repeat and scrolling, increment seq, ignore stale revisions and reset all local state for a new match. Check no local movement when snapshots stop.
 - P3.3 **Prepare the two-device run**. Document trusted LAN setup, explicit origin, firewall scope and teardown. Smoke-test both page and WS from separate devices where possible. Verify clean forfeit and fresh room creation after leaving.
 - P3.4 **Capture the human milestone**. Have two people independently steer in the same room. Record date, devices, browser versions, steps, visible steering by both, matching outcome and rematch result. Redact credentials. The owner skipped this record for the current release. Retain separate automated evidence.
@@ -68,7 +68,7 @@ The [tracker](../../TODO.md) holds current status. This roadmap preserves the or
 **Goal and prerequisite.** P4 passing. Establish a repeatable baseline before proposing performance changes.
 
 - P5.1 **Instrument the server**. Implement local /metrics and structured logs per testing plan. Track connections, rooms by phase, tick lateness, overruns, queue pressure, sent bytes and disconnect causes. Test counters under normal and failed admissions, bounded labels and secret redaction.
-- P5.2 **Build the load driver**. Add tools/load.py with configurable pair count, duration, warmup, seed and server URL. Support `python tools/load.py --url ws://127.0.0.1:8000/ws --pairs 1 --warmup 30 --duration 300 --seed 42`. Supply the corresponding HTTP Origin. Pair clients, steer legally, recreate finished rooms and validate common revisions, terminal outcomes and exact ack timings. Record missed samples and client health. Test one pair and a forced divergence fixture.
+- P5.2 **Build the load driver**. Add backend/tools/load.py with configurable pair count, duration, warmup, seed and server URL. Support `python backend/tools/load.py --url ws://127.0.0.1:8000/ws --pairs 1 --warmup 30 --duration 300 --seed 42`. Supply the corresponding HTTP Origin. Pair clients, steer legally, recreate finished rooms and validate common revisions, terminal outcomes and exact ack timings. Record missed samples and client health. Test one pair and a forced divergence fixture.
 - P5.3 **Run and publish the baseline**. Follow the [measurement contract](../guides/TESTING.md#p5-measurement-contract) for ramp, repetition, environment capture and failure cases. Collect process CPU and memory, throughput, percentiles and raw evidence outside tracked secrets. Distinguish requested and achieved concurrency. Include time in countdown, pauses and retained rooms.
 - P5.4 **Evaluate one bottleneck**. Compare observations to proposed targets. If warranted profile, change one variable and repeat identical trials. Otherwise document headroom and defer optimization. Preserve unfavorable runs and limitations.
 
@@ -101,5 +101,6 @@ The [tracker](../../TODO.md) holds current status. This roadmap preserves the or
 **Goal and prerequisite.** Build on the working Phase 7 demo. Keep the existing two-player game, canvas controls, visuals and same-origin deployment while moving the UI to React.
 
 - P8.1 **Migrate and verify the frontend**. Render the lobby, match information and native dialogs as components. Connect the existing canvas loop and WebSocket session to the React UI. Build with Vite and serve the output from FastAPI both locally and on the single Render service. Document setup and deployment.
+- P8.2 **Separate frontend and backend directories**. Group source, dependencies, tools and tests by runtime. Preserve the single deployment and verify root-level startup, Python checks, browser scenarios and a short Grid Duel benchmark.
 
 **Exit evidence.** Reproduce install and production build. Run Python, lint and two-context browser checks for admission, synchronized startup, keyboard and emulated touch steering, recovery, result and rematch. Keep hosted deployment and physical-device evidence separate.

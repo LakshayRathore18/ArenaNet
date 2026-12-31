@@ -13,7 +13,7 @@ Use two people, two devices such as a laptop and a phone, and a trusted private 
    $arenaLanIp = Read-Host 'Host LAN IPv4 address'
    $arenaOrigin = "http://${arenaLanIp}:8000"
    $env:ARENA_ALLOWED_ORIGINS = $arenaOrigin
-   python -m uvicorn app.main:app --host $arenaLanIp --port 8000 --workers 1 --ws websockets --ws-max-size 512 --ws-max-queue 16 --ws-ping-interval 5 --ws-ping-timeout 5
+   python -m uvicorn app.main:app --app-dir backend --host $arenaLanIp --port 8000 --workers 1 --ws websockets --ws-max-size 512 --ws-max-queue 16 --ws-ping-interval 5 --ws-ping-timeout 5
    ```
 
 3. On both devices open the same address shown by Uvicorn, including port 8000. To isolate a network problem, try `/healthz` first and look for `{"status":"ok"}`. Return to `/` and create or join a room to verify the WebSocket.

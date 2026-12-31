@@ -9,7 +9,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-Set-Location (Join-Path $PSScriptRoot '..')
+Set-Location (Join-Path $PSScriptRoot '../..')
 $python = (Resolve-Path '.venv/Scripts/python.exe').Path
 $null = New-Item -ItemType Directory -Force -Path $Output
 $uri = "http://127.0.0.1:$Port/metrics"
@@ -38,8 +38,8 @@ function Get-PythonWorker($Launcher) {
 $processor = Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors
 $os = Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber,TotalVisibleMemorySize
 $base = git rev-parse HEAD
-$sources = @(Get-ChildItem -LiteralPath app -Filter '*.py' | ForEach-Object { "app/$($_.Name)" }) + @(
-    'tools/load.py', 'tools/bench_server.py', 'tools/benchmark.ps1', 'requirements.txt'
+$sources = @(Get-ChildItem -LiteralPath backend/app -Filter '*.py' | ForEach-Object { "backend/app/$($_.Name)" }) + @(
+    'backend/tools/load.py', 'backend/tools/bench_server.py', 'backend/tools/benchmark.ps1', 'backend/requirements.txt'
 )
 $hashes = @{}
 foreach ($source in $sources) { $hashes[$source] = (git hash-object -- $source) }
@@ -70,6 +70,7 @@ try {
             $serverErrors = $null
             try {
                 $settings = [Diagnostics.ProcessStartInfo]::new($python, "-m tools.bench_server $Port")
+                $settings.WorkingDirectory = (Resolve-Path 'backend').Path
                 $settings.UseShellExecute = $false
                 $settings.RedirectStandardInput = $true
                 $settings.RedirectStandardError = $true
@@ -91,7 +92,7 @@ try {
                 $serverIdle = Get-Resources $serverWorker
                 $watch = [Diagnostics.Stopwatch]::StartNew()
                 $driver = Start-Process -FilePath $python -ArgumentList @(
-                    'tools/load.py', '--url', "ws://127.0.0.1:$Port/ws", '--pairs', $tier,
+                    'backend/tools/load.py', '--url', "ws://127.0.0.1:$Port/ws", '--pairs', $tier,
                     '--warmup', $Warmup, '--duration', $Duration, '--seed', $seed,
                     '--output', "`"$stem.json`""
                 ) -PassThru -WindowStyle Hidden -RedirectStandardOutput "$stem.stdout.log" -RedirectStandardError "$stem.stderr.log"

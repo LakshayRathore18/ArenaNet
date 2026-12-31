@@ -15,4 +15,4 @@ Anyone can reach the service and create a room. Use it for a small playtest with
 
 Automatic code deploys are off to avoid interrupting matches. For later code changes use **Manual Deploy → Deploy latest commit** between games. Blueprint sync applies configuration from `render.yaml`. Reload both clients after a protocol change. [Render Blueprint guide](https://render.com/docs/infrastructure-as-code)
 
-For the React release, sync the Blueprint first so the build command includes the frontend. If the service was created without a Blueprint, copy the build command and `NODE_VERSION` from `render.yaml` into the service settings before deploying. [Blueprint](../../render.yaml)
+After the directory change, keep the service root at the repository root and sync the [Blueprint](../../render.yaml) before deploying. The build installs `backend/requirements.txt` and builds `frontend/`. The start command uses `--app-dir backend`. For a service created without a Blueprint, copy both commands and the runtime versions from the same file.

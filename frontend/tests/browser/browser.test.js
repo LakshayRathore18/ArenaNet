@@ -316,7 +316,7 @@ test("local preview works before ack, rejects stale frames and stops on a stalle
 
 test("a delayed block cannot preview through the puck and a short gap keeps controls", async (t) => {
   const page = await newPage(t, { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
-  const source = await readFile(new URL("../../web/rink.js", import.meta.url), "utf8");
+  const source = await readFile(new URL("../../src/game/rink.js", import.meta.url), "utf8");
   await page.route("**/__test/rink.js", (route) => route.fulfill({
     contentType: "text/javascript",
     body: source,

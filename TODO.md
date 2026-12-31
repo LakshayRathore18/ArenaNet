@@ -9,6 +9,7 @@ This is the only task status list. The release covers two human players, private
 | ID | Status | Task |
 | --- | --- | --- |
 | P8.1 | DONE | Migrate the existing client to React and verify gameplay through the production build |
+| P8.2 | DONE | Separate frontend and backend source, tests and tooling and verify the repository entry points |
 
 ## P7 · Portfolio release
 

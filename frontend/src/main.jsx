@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { createBoardRenderer, drawPreview } from "./board.js";
-import { setupRink } from "./rink.js";
+import { createBoardRenderer, drawPreview } from "./game/board.js";
+import { setupRink } from "./game/rink.js";
 import { createSession, initialView } from "./session.js";
 import { Notice } from "./notice.jsx";
 import "./style.css";

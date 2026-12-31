@@ -4,11 +4,11 @@ For commands, start with the [developer guide](DEVELOPMENT.md). For local setup 
 
 ## Deterministic fixtures
 
-For the browser game run `python -m pytest -q tests/unit/test_hockey.py`. Verify target bounds, input ordering, rail rebounds, moving strikes, goal reset, five-goal freeze, stale messages and rematch. A 900-unit/s shot offset 45.9 units must deflect at both ends. Offsets 46 and 46.1 continue straight. Check remaining rebound travel and release from a center pinch. Start with `new_rink()`. Verify a moving paddle during the opening 30-tick hold and an idle return before tick 60. With idle paddles A wins 5–3 on tick 508.
+For the browser game run `python -m pytest -q backend/tests/unit/test_hockey.py`. Verify target bounds, input ordering, rail rebounds, moving strikes, goal reset, five-goal freeze, stale messages and rematch. A 900-unit/s shot offset 45.9 units must deflect at both ends. Offsets 46 and 46.1 continue straight. Check remaining rebound travel and release from a center pinch. Start with `new_rink()`. Verify a moving paddle during the opening 30-tick hold and an idle return before tick 60. With idle paddles A wins 5–3 on tick 508.
 
 ### Original Grid Duel workload
 
-Run `python -m pytest -q tests/unit/test_game.py` for [the Phase 1 tests](../../tests/unit/test_game.py). They compare every state for seeds 7, 42 and 101 under reversed input order and exchanged player seats, including the winner. The turn selection and acknowledgement fixture below belongs to the Phase 2 room tests. Number moves from 1. Apply listed turns just before the numbered move. Never advance a finished game.
+Run `python -m pytest -q backend/tests/unit/test_game.py` for [the Phase 1 tests](../../backend/tests/unit/test_game.py). They compare every state for seeds 7, 42 and 101 under reversed input order and exchanged player seats, including the winner. The turn selection and acknowledgement fixture below belongs to the Phase 2 room tests. Number moves from 1. Apply listed turns just before the numbered move. Never advance a finished game.
 
 | Fixture | Input | Expected result |
 |---|---|---|
@@ -42,7 +42,7 @@ Test the room with an injected monotonic clock, then separately through a real s
 
 ### Run the network and recovery tests
 
-`python -m pytest -q` runs the protocol, room, registry and gateway tests alongside the game and health checks. These use an injected clock or in-process WebSockets. The [pressure tests](../../tests/integration/test_pressure.py) hold a sender in an ASGI send, fill a command queue, flood a connection with malformed messages, cancel a handshake and check cleanup during shutdown. The blocked sender test checks one queued snapshot and continued ticks in a second room.
+`python -m pytest -q` runs the protocol, room, registry and gateway tests alongside the game and health checks. These use an injected clock or in-process WebSockets. The [pressure tests](../../backend/tests/integration/test_pressure.py) hold a sender in an ASGI send, fill a command queue, flood a connection with malformed messages, cancel a handshake and check cleanup during shutdown. The blocked sender test checks one queued snapshot and continued ticks in a second room.
 
 Enable `ARENA_RUN_LIVE=1` to exercise real TCP connections and transport settings. The live tests cover concurrent matches, retention, pre-upgrade refusal, fragmented oversize data, graceful shutdown, seat resume and socket replacement. The heartbeat case pauses transport reads until the server detects the missing pong, then confirms the seat still has a fresh grace window. [Local instructions](DEVELOPMENT.md#try-a-networked-match)
 
@@ -52,7 +52,7 @@ Run the delayed join and delayed host cases with Edge on loopback. Delay the emu
 
 Hold a drag or key through countdown and verify movement before the opening shot. A tap released during countdown must send nothing. Check dialog titles and actions for unavailable rooms, reconnects, forfeit and both players' final outcomes. Escape should return focus to the invite input after an invalid code. Verify that View result restores the rematch controls and that a new round dismisses the result.
 
-The browser tests use independent Playwright contexts against a running server. They check invites and errors, mouse and keyboard control, a touch drag on a rotated rink, small portrait and landscape layouts, shared scores and terminal state, same-room rematch, forfeit, replacement and refresh. A mocked socket checks movement before acknowledgement, stale revision rejection and stopping after a stalled feed. Set `ARENA_BROWSER_MEASURE=1` to time focused keydown and emulated pointerdown through the first movement draw and first acknowledged draw. [Browser tests](../../tests/browser/browser.test.js) · [Run instructions](DEVELOPMENT.md#run-the-browser-tests)
+The browser tests use independent Playwright contexts against a running server. They check invites and errors, mouse and keyboard control, a touch drag on a rotated rink, small portrait and landscape layouts, shared scores and terminal state, same-room rematch, forfeit, replacement and refresh. A mocked socket checks movement before acknowledgement, stale revision rejection and stopping after a stalled feed. Set `ARENA_BROWSER_MEASURE=1` to time focused keydown and emulated pointerdown through the first movement draw and first acknowledged draw. [Browser tests](../../frontend/tests/browser/browser.test.js) · [Run instructions](DEVELOPMENT.md#run-the-browser-tests)
 
 The delayed-block test replays a two-tick delay with a controlled clock. Check paddle and puck separation, input through a 202 ms gap, suspension beyond 250 ms, recovery and interpolation under early and burst arrivals. The phone test checks Stats on a 320 px display. During human play, enable Stats, steer and record Input and FPS if a missed block occurs. Note whether the paddle was stationary or moving.
 
@@ -69,7 +69,7 @@ Use **two people with two independently focused browsers**. A laptop and a phone
 
 ## Hosted playtest checks
 
-Run `python -m pytest -q tests/integration/test_render.py` to check the assigned HTTPS origin, rejection of other origins, missing URL, explicit override and hidden metrics behind a loopback proxy. These use simulated environment variables. After [deployment](RENDER.md) check the public page, 200 from `/healthz`, 404 from `/metrics` and a live create and join on two devices. Compare phone steering on Wi-Fi and mobile data in separate games. Record freezes and the terminal tick, score, winner and rematch separately from automated results.
+Run `python -m pytest -q backend/tests/integration/test_render.py` to check the assigned HTTPS origin, rejection of other origins, missing URL, explicit override and hidden metrics behind a loopback proxy. These use simulated environment variables. After [deployment](RENDER.md) check the public page, 200 from `/healthz`, 404 from `/metrics` and a live create and join on two devices. Compare phone steering on Wi-Fi and mobile data in separate games. Record freezes and the terminal tick, score, winner and rematch separately from automated results.
 
 ## P5 measurement contract
 
@@ -103,11 +103,11 @@ Use structured lifecycle logs with timestamp, event, match UUID, phase, tick and
 
 ### Reproduce the measurements
 
-On Windows with `.venv` installed, run `& ./tools/benchmark.ps1 -Output .bench/phase5-baseline`. The runner uses a fresh server for each tier and seed, polls the actual Python interpreter processes once a second and writes environment, driver and resource JSON. Use `python -m tools.summarize .bench/phase5-baseline` to regenerate per-trial tables. CPU is percent of one logical core from process CPU-time deltas. Working set is resident memory. `-CheckRetention` adds a post-trial wait for all sockets and rooms to retire. To rehearse a one-pair run use `-Tiers 1 -Seeds 42 -Warmup 3 -Duration 12` with a separate output folder.
+On Windows with `.venv` installed, run `& ./backend/tools/benchmark.ps1 -Output .bench/phase5-baseline`. The runner uses a fresh server for each tier and seed, polls the actual Python interpreter processes once a second and writes environment, driver and resource JSON. Use `python -m backend.tools.summarize .bench/phase5-baseline` to regenerate per-trial tables. CPU is percent of one logical core from process CPU-time deltas. Working set is resident memory. `-CheckRetention` adds a post-trial wait for all sockets and rooms to retire. To rehearse a one-pair run use `-Tiers 1 -Seeds 42 -Warmup 3 -Duration 12` with a separate output folder.
 
-For the focused recovery drill, set `ARENA_RUN_LIVE=1` and run `python -m pytest -q -s tests/integration/test_live.py -k 'resume or heartbeat'`. The tests report elapsed times on the surviving client's clock and remaining grace from the pause snapshot. The normal-close trial times resume on an already opened socket. The heartbeat trial includes opening the replacement socket.
+For the focused recovery drill, set `ARENA_RUN_LIVE=1` and run `python -m pytest -q -s backend/tests/integration/test_live.py -k 'resume or heartbeat'`. The tests report elapsed times on the surviving client's clock and remaining grace from the pause snapshot. The normal-close trial times resume on an already opened socket. The heartbeat trial includes opening the replacement socket.
 
-For the current air hockey response proxy, start the normal server, set `ARENA_BROWSER_CHANNEL=msedge` and `ARENA_BROWSER_MEASURE=1`, then run `node --test --test-name-pattern='measure focused' tests/browser/browser.test.js`. The probe observes WebSocket messages and canvas drawing calls in the production build. It records the first draw with paddle movement and the first complete rink draw after receiving the input acknowledgement. The physical display and a human's input are outside this measurement.
+For the current air hockey response proxy, start the normal server, set `ARENA_BROWSER_CHANNEL=msedge` and `ARENA_BROWSER_MEASURE=1`, then run `node --test --test-name-pattern='measure focused' frontend/tests/browser/browser.test.js`. The probe observes WebSocket messages and canvas drawing calls in the production build. It records the first draw with paddle movement and the first complete rink draw after receiving the input acknowledgement. The physical display and a human's input are outside this measurement.
 
 ## Results register
 
