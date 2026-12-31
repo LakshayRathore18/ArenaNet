@@ -28,7 +28,7 @@ Both screens show **tick 41** of the same live session. Find the white puck near
 
 Each browser sends paddle targets over a WebSocket. One Python task per room moves both paddles, calculates the puck's path and sends the current rink back to both players. The browser previews local movement so steering feels responsive.
 
-[Follow the match from invite to rematch](docs/README.md) · [Practice explaining the design](docs/INTERVIEW.md)
+[Follow the match from invite to rematch](docs/README.md) · [Learn WebSockets from scratch](docs/WEBSOCKETS.md) · [Practice explaining the design](docs/INTERVIEW.md)
 
 ## Run locally
 

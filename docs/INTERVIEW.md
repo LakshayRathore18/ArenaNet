@@ -37,6 +37,8 @@ For an offline demo, show the documented physics replay and the paired screensho
 
 ### Networking and admission
 
+[WebSockets from scratch](WEBSOCKETS.md) walks through the handshake, a live ArenaNet message and a DevTools exercise.
+
 1. **Why WebSockets?** Once the page loads, both sides need to send independently. The browser sends a target when the player moves, and the server can push a snapshot or pause as soon as it happens. A single persistent WebSocket supports both directions.
 2. **What happens on create and join?** Create allocates a room and binds seat A. B supplies the invite code, the registry finds the room, and the room task grants B if the seat is free. Each receives a private welcome followed by a shared snapshot.
 3. **Can two guests claim the second seat at once?** They can send requests at the same time. The room processes them in order. The first eligible join binds B, and the second sees a room-full error.

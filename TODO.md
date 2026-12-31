@@ -12,6 +12,7 @@ This is the only task status list. The release covers two human players, private
 | P7.2 | DONE | Organize the repository, update the README and explain the game architecture |
 | P7.3 | DONE | Check the release files and record evidence and limitations |
 | P7.4 | DONE | Consolidate the project walkthrough and interview Q&A into two main documents |
+| P7.5 | DONE | Explain WebSockets from scratch using ArenaNet and interview examples |
 
 **Status key** · TODO, IN_PROGRESS, DONE or BLOCKED. DEFERRED records an explicit scope decision. P3.4 refers to a written record of the human match. The owner chose to skip that record, so automated checks remain separate.
 

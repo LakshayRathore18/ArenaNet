@@ -3,7 +3,7 @@
 **Current checkpoint · [ArenaNet on Render](https://arenanet.onrender.com/) runs the synchronized two-player game.** The owner confirmed the startup fix and chose to skip reconstructing a detailed human match record. Use the [project tracker](../../TODO.md) for status.
 
 - [Run locally](../../README.md#run-locally) · [How the game works](../README.md) · [Deployment](../guides/RENDER.md) · [Test commands](../guides/DEVELOPMENT.md)
-- The two main documents are the [project walkthrough](../README.md) and [interview Q&A](../INTERVIEW.md). The [testing guide](../guides/TESTING.md) is under developer guides.
+- Start with the [project walkthrough](../README.md), [WebSocket guide](../WEBSOCKETS.md) or [interview Q&A](../INTERVIEW.md). The [testing guide](../guides/TESTING.md) is under developer guides.
 - Keep rooms in one process. The owner chose human opponents and in-memory play. The original [Grid Duel baseline](../benchmarks/2026-12-30-loopback.md) applies only to that workload.
 - Earlier entries below preserve historical commands and decisions. The current paths for Python tests are `tests/unit/` and `tests/integration/`. Playwright remains in `tests/browser/`.
 
@@ -25,6 +25,16 @@ Replace the current checkpoint with the latest verified state. Append compact ev
 | Next action | One eligible task ID, prerequisite and first file to read |
 
 ## Implementation evidence
+
+### 2026-12-31 · P7.5 · WebSocket guide based on a6eb7c2
+
+**Scope.** The owner requested a beginner-friendly, technical WebSocket guide for understanding ArenaNet and preparing for interviews, and authorized pushing it to GitHub `main`.
+
+**Files.** Added [docs/WEBSOCKETS.md](../WEBSOCKETS.md) with HTTP basics, the upgrade and admission flow, a sample paddle message, recovery, a local DevTools exercise and 12 interview questions. Linked it from the root README, project walkthrough, interview guide and roadmap. Updated the tracker and this handoff.
+
+**Verification.** With `ARENA_RUN_LIVE=1`, `python -m pytest -q` passed all 139 tests on Windows with Python 3.12.13. Both Ruff checks passed. A local Python script checked Markdown links and anchors and parsed the guide's example using `app.protocol.parse_frame`. Compared general protocol and DevTools explanations with RFC 6455, MDN and Chrome's documentation. A Playwright trace in two Edge contexts checked the actual `101` upgrade, welcome, waiting and running snapshots, a paddle acknowledgement on both screens, updates without further input and refresh resume. The first mouse-drag probe did not observe the expected acknowledgement. The rerun brought the host to the foreground and used a single click, as documented. The trace printed only message types and check outcomes.
+
+**Limits and next action.** The browser trace used loopback and browser automation. The hosted service and a physical phone were outside this documentation check. No further task ID is scheduled.
 
 ### 2026-12-31 · P7.4 · Documentation follow-up based on 9703f63
 

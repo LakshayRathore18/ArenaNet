@@ -92,5 +92,6 @@ The [tracker](../../TODO.md) holds current status. This roadmap preserves the or
 - P7.2 **Reconcile documentation**. Update architecture, ADRs, demo script, testing report and interview notes to match observed behavior. Cross-check every numeric claim against recorded runs. Label unbuilt alternatives and storage status.
 - P7.3 **Close the handoff**. Record final environment, revision, commands, outcomes, known issues and deferred work. Confirm no secrets or generated environments tracked. Verify checklist against evidence and link the runnable instructions.
 - P7.4 **Simplify the reading path**. Put the architecture and end-to-end game flows in the [project walkthrough](../README.md). Collect interview answers, the demo script and lessons in [Interview Q&A](../INTERVIEW.md). Keep detailed contracts, tests and evidence available through those guides.
+- P7.5 **Teach WebSockets from scratch**. Explain the upgrade, show how ArenaNet uses the connection, and include a local message inspection exercise and interview answers. [WebSocket guide](../WEBSOCKETS.md)
 
 **Exit evidence.** A reader can reproduce the demo and explain one failure trace and one benchmark limitation. Fix undocumented setup dependencies, inconsistent diagrams and unverifiable claims before closing. Explain the next scaling step and what observation would trigger it.

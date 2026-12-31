@@ -1,6 +1,6 @@
 # ArenaNet project walkthrough
 
-[Play ArenaNet](https://arenanet.onrender.com/) · [Run locally](../README.md#run-locally) · [Interview Q&A](INTERVIEW.md)
+[Play ArenaNet](https://arenanet.onrender.com/) · [Run locally](../README.md#run-locally) · [WebSockets from scratch](WEBSOCKETS.md) · [Interview Q&A](INTERVIEW.md)
 
 ArenaNet is online air hockey for two people. One player creates a room, the other joins with an invite code, and the first to five goals wins. Drag with a finger or mouse, or use the arrow keys or WASD. Each player sees their own goal at the bottom.
 
