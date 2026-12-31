@@ -1,6 +1,6 @@
 # 008 · Rematches in the same room
 
-**Adopted for P3.6 · 2026-12-30** · [Session contract](../../ARCHITECTURE.md#session-lifecycle)
+**Adopted for P3.6 · 2026-12-30** · [Session contract](../architecture/REFERENCE.md#session-lifecycle)
 
 **Problem.** The owner reported that playing again on a laptop and phone required making another room and reentering its invite after every round.
 

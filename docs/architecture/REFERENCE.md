@@ -1,42 +1,14 @@
-# ArenaNet | Architecture
+# Technical reference
 
-ArenaNet serves a browser lobby and runs invite-only, server-authoritative matches over WebSockets. P4 adds recovery, P5 adds metrics and P6 is elective. The numbers below are initial settings. See [research](docs/RESEARCH.md), [decisions](docs/adr/README.md) and [tests](docs/TESTING.md).
+ArenaNet serves a browser lobby and runs invite-only, server-authoritative matches over WebSockets. Rooms and results live in memory. Start with the [illustrated walkthrough](README.md). See [research](RESEARCH.md), [decisions](../adr/README.md) and [tests](../TESTING.md).
 
 ## Deployment and ownership
 
-Uvicorn starts one FastAPI application. Its lifespan creates a registry and gateway on startup and shuts down the registry on exit. `GET /healthz` returns HTTP 200 and `{"status":"ok"}` while ready, or 503 outside the active lifespan. The dashed storage path is elective.
+Uvicorn starts one FastAPI application. Its lifespan creates a registry and gateway on startup and shuts down the registry on exit. `GET /healthz` returns HTTP 200 and `{"status":"ok"}` while ready, or 503 outside the active lifespan.
 
-~~~mermaid
-flowchart LR
-  A[Browser A] <-->|HTTP and WS| G
-  B[Browser B] <-->|HTTP and WS| G
-  subgraph server["One Uvicorn worker"]
-    G[FastAPI gateway] --> R[Room registry]
-    R --> M[One asyncio task per room]
-    M --> S[Pure simulation]
-    S --> M
-    M --> W[One writer per socket]
-    W --> G
-    M --> Q[Optional bounded results queue]
-  end
-  Q -.-> D[(PostgreSQL)]
-~~~
+Use Python 3.12, one event loop and one worker without auto-reload during matches. Start on 127.0.0.1:8000. For two devices, explicitly bind a LAN-reachable address, check Windows/WSL reachability and restrict ingress to the trusted private network. Serve both clients from the same address, configure the exact HTTP origin including port, and derive the socket URL from the page. If WSL networking blocks LAN access, run the same app natively on Windows. Plain HTTP/WS is for isolated testing only. Require HTTPS/WSS before using an untrusted network. Keep diagnostics local.
 
-| Location | Responsibility and boundary |
-| --- | --- |
-| app/main.py | App factory and lifespan. Serves the page at `/` and its assets under `/static`. Mounts `/ws` and `/healthz`. |
-| app/protocol.py, app/gateway.py | Strict v1 models, handshake, admission, and one reader and writer per established WebSocket. |
-| app/registry.py | Maps invite codes to rooms, registers an unused code before yielding and removes an entry only if it still references that room. |
-| app/room.py | Owns membership and deadlines, plus the sequence history, phase, board and outcome of the current round. P4 adds connection generations for replacement. |
-| app/hockey.py | Server-side air hockey physics and scoring. Pure transition from the rink and both paddle targets to the next rink. |
-| app/game.py | Pure transition from board and two directions to next board and outcome. No I/O, timers or framework imports. |
-| web/ | Plain HTML, CSS, JavaScript and Canvas. Handles the lobby, keyboard and touch input, and rendering of full snapshots. |
-| app/metrics.py, tools/load.py | Local aggregate diagnostics and independent simulated browser clients. |
-| app/results.py, db/ | Optional asynchronous storage adapter and versioned SQL. No reads during play. |
-
-Use Python 3.12 in WSL2, one event loop and one worker without auto-reload during matches. Start on 127.0.0.1:8000. For two devices, explicitly bind a LAN-reachable address, check Windows/WSL reachability and restrict ingress to the trusted private network. Serve both clients from the same address, configure the exact HTTP origin including port, and derive the socket URL from the page. If WSL networking blocks LAN access, run the same app natively on Windows. Plain HTTP/WS is for isolated testing only. Require HTTPS/WSS before using an untrusted network. Keep diagnostics local.
-
-For an optional [hosted playtest](README.md#deploy-a-render-playtest), Render routes HTTPS and WSS to one web service on `0.0.0.0:$PORT`. Keep one worker and one instance because each process has its own registry. With `RENDER=true`, the default browser origin is `RENDER_EXTERNAL_URL`. A missing URL allows no origin. An explicit `ARENA_ALLOWED_ORIGINS` takes precedence. Hosted requests to `/metrics` always return 404, even from a loopback proxy. Restarts lose rooms and seat credentials.
+For the [hosted game](../guides/RENDER.md), Render routes HTTPS and WSS to one web service on `0.0.0.0:$PORT`. Keep one worker and one instance because each process has its own registry. With `RENDER=true`, the default browser origin is `RENDER_EXTERNAL_URL`. A missing URL allows no origin. An explicit `ARENA_ALLOWED_ORIGINS` takes precedence. Hosted requests to `/metrics` always return 404, even from a loopback proxy. Restarts lose rooms and seat credentials.
 
 ## Deterministic rules
 
@@ -46,15 +18,15 @@ Every hockey room and rematch starts with `new_rink()`. In SYNCING the room requ
 
 In RUNNING the server accepts paddle targets and holds the puck at center for at least 30 ticks. On tick 6 request a live confirmation. Each browser waits for a paint opportunity and a subsequent update. Until both confirm, keep at least 12 ticks on the opening hold while paddles can move. Each readiness stage (initial sync and live confirmation) has a ten-second timeout. Failure ends the round without a winner and permits a rematch. The opening velocity is (22, 240) units per second toward A. An untouched paddle returns this shot. Subsequent serves retain the shorter 21-tick hold and the original speed.
 
-The browser creates a [rink](app/hockey.py) 480 units wide and 720 high with origin at the top left. A defends the bottom and B defends the top. The server takes each seat's latest target at 30 Hz. The paddles start at (240,620) and (240,100), have radius 30 and move up to 1200 units per second toward the last accepted target. Clamp x to 62–418, A's y to 406–658 and B's y to 62–314. This reserves room for the puck at the rails and center.
+The server models a [rink](../../app/hockey.py) 480 units wide and 720 high with origin at the top left. A defends the bottom and B defends the top. The server takes each seat's latest target at 30 Hz. The paddles start at (240,620) and (240,100), have radius 30 and move up to 1200 units per second toward the last accepted target. Clamp x to 62–418, A's y to 406–658 and B's y to 62–314. This reserves room for the puck at the rails and center.
 
 Four equal substeps per update bound relative travel to 17.5 units per substep. For each paddle, sweep the radius-16 puck in the paddle's moving frame. Find the first approaching contact at a center distance of 46, checking the starting half first. A tangent alone produces no impulse. Reflect relative velocity, cap speed at 900 and use the remaining substep for rebound travel. Push the puck clear if a faster paddle overtakes it. If both paddles pinch the rebound, hold it on the clear center line for that substep.
 
-Bounce on rails except at the centered 208-unit mouths. A puck reaching the end rail with its center between x=152 and x=328 awards one goal to the opposing end. First to five wins. Otherwise hold the puck at center for 21 ticks while paddles can move. Serves alternate receiving ends, initially toward A. [Air hockey decision](docs/adr/009-air-hockey.md)
+Bounce on rails except at the centered 208-unit mouths. A puck reaching the end rail with its center between x=152 and x=328 awards one goal to the opposing end. First to five wins. Otherwise hold the puck at center for 21 ticks while paddles can move. Serves alternate receiving ends, initially toward A. [Air hockey decision](../adr/009-air-hockey.md)
 
 ### Original v1 Grid Duel workload
 
-In [app/game.py](app/game.py), `new_game()` creates a full two-seat board. `step(state, turns)` takes a mapping such as `{"A": "N"}` and returns a frozen game state with players `a` and `b`, occupied coordinate pairs, tick and outcome. The previous state stays intact. A missing or reversing turn continues straight. An unknown seat or direction on an active board raises `ValueError`. On a crash the direction records the attempted move. A terminal board is returned unchanged.
+In [app/game.py](../../app/game.py), `new_game()` creates a full two-seat board. `step(state, turns)` takes a mapping such as `{"A": "N"}` and returns a frozen game state with players `a` and `b`, occupied coordinate pairs, tick and outcome. The previous state stays intact. A missing or reversing turn continues straight. An unknown seat or direction on an active board raises `ValueError`. On a crash the direction records the attempted move. A terminal board is returned unchanged.
 
 The room selects inputs and tracks acknowledgements. It checks `is_reverse` against the starting heading before replacing a pending turn and handles session outcomes such as forfeits. The snapshot serializer converts coordinates to sorted cell indices.
 
@@ -63,36 +35,37 @@ Use integer coordinates with origin at upper left, x right, y down. Board width 
 1. Consume at most one turn per seat per step. N, E, S, W are the only directions. Compare reversals to the heading at the start of the tick. Straight is legal. If no turn, continue straight.
 2. Compute both destination cells against the **same pre-step board**. Outside the board or already occupied means crash. Same destination crashes both. A head swap hits two occupied cells.
 3. Increment tick once even on impact. Move surviving heads and mark their destinations. Keep crashed heads at their last valid location with a crashed flag. One crash awards the other seat victory, two give a draw. On safe tick 200 declare a draw. Collision takes priority.
-4. Freeze the terminal board. Running time at nominal speed is at most 20 seconds. Doing nothing causes a draw on tick 28. Countdown text should prompt players to turn before the wall.
+4. Freeze the terminal board. Running time at nominal speed is at most 20 seconds. Doing nothing causes a draw on tick 28.
 
 ## Session lifecycle
 
+The hockey path goes through SYNCING before each countdown. Grid Duel skips that step. Disconnecting pauses the current phase. The room restores that phase when both players return.
+
 ~~~mermaid
 stateDiagram-v2
-  [*] --> WAITING: create
-  WAITING --> COUNTDOWN: grid pair
-  WAITING --> SYNCING: hockey pair
-  SYNCING --> COUNTDOWN: both screens ready
-  SYNCING --> PAUSED: disconnect
-  SYNCING --> FINISHED: sync timeout
-  PAUSED --> SYNCING: both return
-  WAITING --> [*]: expiry or creator leaves
-  COUNTDOWN --> RUNNING: shared deadline
-  RUNNING --> FINISHED: five goals, sync timeout or legacy game end
-  COUNTDOWN --> PAUSED: disconnect
-  RUNNING --> PAUSED: disconnect
-  PAUSED --> COUNTDOWN: both connected, restore remaining time
-  PAUSED --> RUNNING: both connected, wait one tick
-  PAUSED --> FINISHED: grace or pause budget expires
-  FINISHED --> COUNTDOWN: grid rematch
-  FINISHED --> SYNCING: hockey rematch
-  FINISHED --> [*]: retention ends
+  [*] --> WAITING: Create room
+  WAITING --> SYNCING: Second player joins
+  SYNCING --> COUNTDOWN: Both screens ready
+  COUNTDOWN --> RUNNING: Countdown ends
+  RUNNING --> FINISHED: Five goals
+  FINISHED --> SYNCING: Both vote for rematch
+  FINISHED --> [*]: 30 seconds pass
 ~~~
+
+The diagram shows a completed hockey match. These events can interrupt it.
+
+| Current state | Event | Next state |
+| --- | --- | --- |
+| WAITING | Creator leaves or 120 seconds pass | Room removed |
+| SYNCING, COUNTDOWN or RUNNING | Connection lost | PAUSED |
+| PAUSED | Both connected in time | Resume the interrupted state |
+| PAUSED | Grace or pause budget runs out | FINISHED by forfeit or abandonment |
+| SYNCING or opening hold | Readiness timeout | FINISHED without a winner |
 
 - One invite and two fixed seats per room. Each round gets its own match UUID. Waiting expires 120 s from creation. Delete the waiting room on creator disconnect. Publish RUNNING at tick 0 after countdown. Schedule the first move one tick later.
 - Detect disconnect on close, failed send or transport heartbeat timeout. Configure WebSocket ping interval and timeout at 5 s each. Grace begins when the room owner processes the disconnect. Stop movement, clear both pending turns and record the interrupted phase. Each absent seat has 10 s from its own disconnect. A second disconnect never extends the first deadline. Cap cumulative wall time spent paused at 30 s per round.
-- When both return, restore remaining countdown time or schedule the next running tick one period ahead. Time spent paused adds no moves. At earliest applicable expiry, the only present player wins by forfeit. With neither present record abandoned. Process expiry before commands at an exact deadline.
-- Publish and retain the final board for 30 s. Remaining sockets and valid resumes get the final state. Ignore further turns and reject joins. If both connected seats vote to rematch before expiry, keep the invite and credentials, clear votes, reset the board, input sequences and pause budget, and start a countdown with a new match UUID. Each seat loses its vote on disconnect or replacement. Votes alone never extend retention. [Rematch decision](docs/adr/008-rematch.md)
+- When both return, restore the remaining sync or countdown time. For a running match, schedule the next tick one period ahead. Time spent paused adds no moves. At the earliest applicable expiry, the only present player wins by forfeit. With neither present, record abandonment. Process expiry before commands at an exact deadline.
+- Publish and retain the final board for 30 s. Remaining sockets and valid resumes get the final state. Ignore further turns and reject joins. If both connected seats vote to rematch before expiry, keep the invite and credentials, clear votes, and reset the board, input sequences and pause budget. Start the next match with a new UUID and the same startup checks as a fresh round. Each seat loses its vote on disconnect or replacement. Votes alone never extend retention. [Rematch decision](../adr/008-rematch.md)
 - Release sockets, tasks, tokens and mapping on expiry. During graceful shutdown Uvicorn closes sockets and the lifespan cancels and awaits room tasks. A crash loses live state and tokens. On unknown room clear stale credentials and offer a return to the lobby.
 
 ## Wire contract
@@ -112,7 +85,7 @@ One UTF-8 JSON object per text message on /ws. Require integer v=1 and string ty
 | Server bound | snapshot | match_id, rev, phase, tick, remaining_ms, players, game-specific fields, outcome, optional previous_match_id and rematch_ready. |
 | Server rejection | error | reason from invalid, unavailable, full, busy, rate_limited. Close failed admissions. Ignore stale, reversed and out-of-phase turns without ack advance. |
 
-Example input is `{"v":1,"type":"turn","seq":7,"dir":"N"}`. Generate codes with secrets.choice and separate seat credentials with secrets.token_urlsafe(32). Never include secrets in URLs, logs, public state or database. Possession permits replacement even if the previous socket looks alive. Bind a fresh outbox as the new seat generation, clear that seat's pending turn, close the previous socket with private code 4001 and ignore messages and disconnects carrying old outboxes. Keep the token stable until room deletion. A copied token can take over a seat.
+Generate codes with secrets.choice and separate seat credentials with secrets.token_urlsafe(32). Never include secrets in URLs, logs, public state or database. Possession permits replacement even if the previous socket looks alive. Bind a fresh outbox as the new seat generation, clear that seat's pending turn, close the previous socket with private code 4001 and ignore messages and disconnects carrying old outboxes. Keep the token stable until room deletion. A copied token can take over a seat.
 
 - rev starts at 1 and increases per published state across the room's lifetime. Broadcast identical immutable data to both seats. remaining_ms is null except during waiting, syncing, countdown, pause or retention, where it gives time until the next deadline at publication. Browsers can animate that timer locally without advancing the phase. Every snapshot of a rematch includes previous_match_id. Snapshots with pending rematch votes include rematch_ready, an array of seat labels.
 - Hockey snapshots carry game `hockey`, puck {x,y}, integer serve_ticks and players A and B with x, y, score, connected and ack. Unclaimed B is null. While waiting for replies include ready_rev, the revision that first requested them. During countdown include delay_ms keyed by A and B. Terminal reasons are goals, forfeit, abandoned or sync_timeout.
@@ -122,6 +95,8 @@ Example input is `{"v":1,"type":"turn","seq":7,"dir":"N"}`. Generate codes with 
 ### Example messages for tests
 
 An air hockey pair sends `{"v":1,"type":"create","game":"hockey"}` and `{"v":1,"type":"join","game":"hockey","code":"ABCD2345"}`. For each distinct ready_rev, each sends a reply such as `{"v":1,"type":"ready","match_id":"00000000-0000-4000-8000-000000000001","rev":2}`. After the countdown a target looks like `{"v":1,"type":"paddle","seq":1,"match_id":"00000000-0000-4000-8000-000000000001","x":200,"y":550}`.
+
+### Grid Duel examples
 
 The following are two original grid client messages on separate connections, then one shared start state after the countdown. Each browser receives a private welcome before its first snapshot.
 
@@ -155,11 +130,13 @@ Interpolate the puck and both paddles together. Weight each new arrival interval
 
 During the countdown, the browser tracks a held pointer or key locally. It sends only after RUNNING and discards released controls. The opening prompt and goal banners leave the rink interactive. Room errors, connection changes and final results use native dialogs. The server's PAUSED state allows recovery and a return to play dismisses the dialog. Only FINISHED declares an outcome. The result dialog lists the local score first, then the opponent's. Rematch availability follows connection and vote state.
 
-Optional Stats shows the latest exact sequence acknowledgement time from up to eight recent sends and canvas draws per second. Leaving closes the socket, clears credentials and returns to the lobby. [Two-device setup](docs/TWO_DEVICE_DEMO.md)
+Optional Stats shows the latest exact sequence acknowledgement time from up to eight recent sends and canvas draws per second. Leaving closes the socket, clears credentials and returns to the lobby. [Two-device setup](../guides/TWO_DEVICE_DEMO.md)
 
 After welcome the browser stores the code and token in the tab's `sessionStorage`. On reload or unexpected loss it tries resume immediately, then after 0.5, 1, 2 and 4 s between attempts. It preserves the last board during reconnect and waits for fresh state before sending input. It stops retrying on explicit replacement, unavailable or invalid seat, room closure, user exit or budget exhaustion. Reloading a waiting room can lose the invite if the server processed the creator's disconnect first.
 
 ## Scheduling and pressure
+
+The [air hockey sequence](README.md#from-the-invite-to-the-first-serve) shows the browser startup checks. The following example is for the original Grid Duel benchmark. Both games use the same queue and sender limits.
 
 ~~~mermaid
 sequenceDiagram
@@ -179,20 +156,20 @@ sequenceDiagram
   R-->>B: same revision
 ~~~
 
-Use a bounded asyncio.Queue of 32 commands per room. The gateway submits join, resume, paddle, turn, rematch and disconnect with the socket's outbox as its connection identity. The room loop waits for a command with a timeout to the next monotonic deadline. It checks deadlines before each command, including under continuous traffic. Turns processed after the boundary apply to the next step. Each seat keeps its latest eligible turn. The owner does all of this without awaiting network or database operations. On queue overflow the gateway rejects admission or closes the offending input stream. Disconnect waits for queue space or room termination outside the owner. Cancelled admissions are skipped, and failed welcomes follow the normal disconnect rules.
+Use a bounded asyncio.Queue of 32 commands per room. The gateway submits join, resume, ready, paddle, turn, rematch and disconnect with the socket's outbox as its connection identity. The room loop waits for a command with a timeout to the next monotonic deadline. It checks deadlines before each command, including under continuous traffic. Turns processed after the boundary apply to the next step. Each seat keeps its latest eligible turn. The owner does all of this without awaiting network or database operations. On queue overflow the gateway rejects admission or closes the offending input stream. Disconnect waits for queue space or room termination outside the owner. Cancelled admissions are skipped, and failed welcomes follow the normal disconnect rules.
 
 Schedule steps from absolute deadlines spaced 1/30 s apart for hockey and 100 ms for grid. Advance one step when due. If the next deadline is already past, count an overrun and rebase to now plus one tick. Avoid bursts of catch-up moves. Record lateness before rebasing.
 
 Publish a full snapshot on every transition and active tick. Serialize once. Give each connection a private welcome followed by a single replaceable pending snapshot and a dedicated sender. A terminal snapshot replaces older pending state and stays available until retention ends. Close a sender blocked for 2 s. Its disconnect pauses an active match. Other rooms keep their own deadlines. Transport buffers still consume memory.
 
-Start with 100 rooms, 256 accepted sockets including those waiting for a first message, a 5 s admission timeout, a 512-byte inbound limit at transport and model boundaries, and 30 incoming paddle, turn or rematch commands per second per connection in a fixed monotonic window. Require exactly one listed Origin. Reject invalid origins or excess connections before upgrade with HTTP 403. On an accepted socket use 1008 for malformed input, 1009 for oversized messages and 1013 for overload. The transport can close an oversized message before any JSON error is sent. The supported [launch command](README.md#run-locally) selects Uvicorn's legacy WebSocket backend for its configurable receive queue. The limits bound local resources. See the [measurement register](docs/TESTING.md#results-register) for tested tiers.
+Start with 100 rooms, 256 accepted sockets including those waiting for a first message, a 5 s admission timeout, a 512-byte inbound limit at transport and model boundaries, and 30 incoming ready, paddle, turn or rematch commands per second per connection in a fixed monotonic window. Require exactly one listed Origin. Reject invalid origins or excess connections before upgrade with HTTP 403. On an accepted socket use 1008 for malformed input, 1009 for oversized messages and 1013 for overload. The transport can close an oversized message before any JSON error is sent. The supported [launch command](../../README.md#run-locally) selects Uvicorn's legacy WebSocket backend for its configurable receive queue. The limits bound local resources. See the [measurement register](../TESTING.md#results-register) for tested tiers.
 
 ## Observability
 
-The loopback-only `/metrics` endpoint exposes aggregate process counters, room counts by phase and cumulative timing histograms. Tick lateness, game step time and serialization time have separate histograms. Application bytes count successful WebSocket text sends. Disconnect causes reflect what the gateway can observe, so a transport timeout can appear as a generic transport close. Room lifecycle logs include UTC timestamp, match UUID, phase, tick and reason where applicable. [Measurement contract](docs/TESTING.md#p5-measurement-contract)
+The loopback-only `/metrics` endpoint exposes aggregate process counters, room counts by phase and cumulative timing histograms. Tick lateness, game step time and serialization time have separate histograms. Application bytes count successful WebSocket text sends. Disconnect causes reflect what the gateway can observe, so a transport timeout can appear as a generic transport close. Room lifecycle logs include UTC timestamp, match UUID, phase, tick and reason where applicable. [Measurement contract](../TESTING.md#p5-measurement-contract)
 
-## Elective storage and growth
+## Storage and growth
 
-One table **match_results**. Primary key match_id UUID, started_at and finished_at timestamptz (UTC, countdown start and terminal time), ticks integer ≥0, winner nullable text A/B, reason constrained text as above, rules_version integer. Check timestamps ordered and legal winner/reason combinations. No row for an empty lobby. A separate task drains a 100-item results queue using async psycopg. Insert once per terminal transition with ON CONFLICT (match_id) DO NOTHING. Retry transient failures twice with bounded waits and record drops. Queue overflow, prolonged outage or process death can lose summaries. Gameplay never waits. Verify using SQL, no history endpoint required.
+The current room owns the score and final result. Restarting the server clears all rooms. Revisit storage if players need match history or recovery across server restarts. [Storage decision](../adr/006-storage.md)
 
 Increasing workers today splits room lookup. Measure first. If capacity misses persist, separate event-loop delay, serialization, simulation and generator saturation. Optimize the measured bottleneck and repeat the same workload. If one host remains insufficient, assign each room one owner process and route create, join and resume through a directory with ownership expiry and fencing. Existing games still fail on owner loss unless a later recovery design checkpoints state. Redis or a broker alone cannot restore a room.

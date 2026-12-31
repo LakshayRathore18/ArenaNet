@@ -1,6 +1,6 @@
 # 005 · Invite codes and temporary guest seats
 
-**Invite and guest seats adopted in Phase 2. Recovery adopted in Phase 4 · 2026-12-30** · [Session rules](../../ARCHITECTURE.md#session-lifecycle) · [Examples of reconnect behavior](../RESEARCH.md#source-audit)
+**Invite and guest seats adopted in Phase 2. Recovery adopted in Phase 4 · 2026-12-30** · [Session rules](../architecture/REFERENCE.md#session-lifecycle) · [Examples of reconnect behavior](../architecture/RESEARCH.md#source-audit)
 
 Phase 4 uses the private seat tokens issued at admission for resume, grace and replacement. Each binding has its own outbox, which the owner uses as the generation identifier when it processes delayed work.
 

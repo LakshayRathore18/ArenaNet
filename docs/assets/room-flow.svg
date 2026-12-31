@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 388" width="1040" height="388" role="img" aria-labelledby="heading detail">
+  <title id="heading">Two players share one server-owned rink</title>
+  <desc id="detail">Each browser sends its paddle target over a WebSocket. The room applies both inputs, simulates collisions and sends the same board and score back to both players.</desc>
+  <defs>
+    <linearGradient id="surface" x2="0" y2="1">
+      <stop stop-color="#152945"/>
+      <stop offset="1" stop-color="#0e1a31"/>
+    </linearGradient>
+    <marker id="blue" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path fill="#56edff" d="M0 0 7 3.5 0 7Z"/></marker>
+    <marker id="pink" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path fill="#ff8093" d="M0 0 7 3.5 0 7Z"/></marker>
+    <marker id="white" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path fill="#c4d6ef" d="M0 0 7 3.5 0 7Z"/></marker>
+    <g id="ice">
+      <rect x="-24" y="-36" width="48" height="72" rx="6" fill="#172947" stroke="#6e88a9" stroke-width="1.5"/>
+      <path d="M-24 0h48" stroke="#597797"/>
+      <circle r="8" fill="none" stroke="#597797"/>
+      <circle cy="-20" cx="7" r="5.5" fill="#ff8093"/>
+      <circle cy="21" cx="-7" r="5.5" fill="#56edff"/>
+      <circle cx="-4" cy="10" r="3.3" fill="white"/>
+    </g>
+    <style>
+      text{font-family:Arial,Helvetica,sans-serif;fill:#f3f7ff;text-anchor:middle;font-size:18px}
+      .title{font-size:24px;font-weight:700}
+      .meta{font-size:15px;letter-spacing:2px;font-weight:700;fill:#abbfda}
+      .dim{fill:#c4d6ef}
+      .a{fill:#56edff}
+      .b{fill:#ff8093}
+    </style>
+  </defs>
+  <rect width="1040" height="388" rx="22" fill="#080e1b"/>
+  <g stroke-width="1.5" fill="url(#surface)">
+    <rect x="28" y="62" width="192" height="264" rx="18" stroke="#286279"/>
+    <rect x="820" y="62" width="192" height="264" rx="18" stroke="#793e57"/>
+    <rect x="368" y="27" width="304" height="334" rx="20" stroke="#57718e"/>
+  </g>
+  <text x="124" y="105" class="a title">Player A</text>
+  <text x="916" y="105" class="b title">Player B</text>
+  <g fill="#080e1b" stroke-width="3" stroke-linejoin="round">
+    <rect x="64" y="143" width="120" height="89" rx="6" stroke="#56edff"/>
+    <path d="M53 236h142l-6 6H59Z" stroke="#56edff"/>
+    <rect x="885" y="129" width="62" height="116" rx="10" stroke="#ff8093"/>
+    <path d="M907 139h18m-18 96h18" stroke="#ff8093" stroke-linecap="round"/>
+  </g>
+  <use href="#ice" transform="translate(124 187)"/>
+  <use href="#ice" transform="translate(916 187) rotate(180)"/>
+  <text x="124" y="289" class="dim">Mouse or keys</text>
+  <text x="916" y="289" class="dim">Touch</text>
+  <text x="520" y="63" class="meta">PYTHON SERVER</text>
+  <text x="520" y="101" class="title">One room</text>
+  <path d="M396 123h248M396 286h248" stroke="#385371"/>
+  <text x="520" y="158">Read both targets</text>
+  <text x="520" y="211">Move and check hits</text>
+  <text x="520" y="264">Update the score</text>
+  <path d="M520 169v14m-5-5 5 5 5-5m-5 44v14m-5-5 5 5 5-5" stroke="#7da1c7" stroke-width="2" fill="none"/>
+  <text x="520" y="328" class="a">30 ticks per second</text>
+  <g stroke-width="2.5">
+    <path d="M220 151h143" stroke="#56edff" marker-end="url(#blue)"/>
+    <path d="M820 151H677" stroke="#ff8093" marker-end="url(#pink)"/>
+    <path d="M368 244H225" stroke="#c4d6ef" marker-end="url(#white)"/>
+    <path d="M672 244H815" stroke="#c4d6ef" marker-end="url(#white)"/>
+  </g>
+  <text x="294" y="134" class="a">Target A</text>
+  <text x="746" y="134" class="b">Target B</text>
+  <text x="294" y="227" class="dim">Full board</text>
+  <text x="746" y="227" class="dim">Full board</text>
+</svg>

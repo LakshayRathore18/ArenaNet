@@ -1,6 +1,6 @@
 # 002 · A single Python application
 
-**Accepted for Phase 0** · Owner authorization on 2026-12-30 · [Evidence](../RESEARCH.md#engineering-evidence-and-its-limits)
+**Accepted for Phase 0** · Owner authorization on 2026-12-30 · [Evidence](../architecture/RESEARCH.md#engineering-evidence-and-its-limits)
 
 **Problem.** Each extra runtime adds setup, debugging and integration work. The student knows C++ and wants hands-on backend experience with FastAPI. The project must run offline after setup.
 

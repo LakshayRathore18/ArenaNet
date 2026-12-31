@@ -1,10 +1,22 @@
-# ArenaNet | Implementation tracker
+# ArenaNet project tracker
 
-The owner authorized work through Phase 5 and the playtest follow-ups P3.5–P3.11. This file alone tracks task status. See the [roadmap](docs/ROADMAP.md) for task instructions and phase gates and [handoff](docs/HANDOFF.md) for evidence.
+[Live game](https://arenanet.onrender.com/) · [Roadmap](docs/project/ROADMAP.md) · [Verification history](docs/project/HANDOFF.md) · [Architecture](docs/architecture/README.md)
 
-Use TODO, IN_PROGRESS, DONE or BLOCKED. Record a blocker and next action in handoff. Use DEFERRED only for an explicitly skipped elective phase. Mark DONE only after verification. Human play requires human evidence.
+This is the only task status list. The release covers two human players, private invites, reconnects and rematches. Rooms live in memory. A computer opponent and persistent results are outside this release.
 
-## P0 · Reproducible local skeleton
+## P7 · Portfolio release
+
+| ID | Status | Task |
+| --- | --- | --- |
+| P7.1 | DONE | Verify a fresh setup, gameplay, recovery and restart |
+| P7.2 | DONE | Organize the repository, update the README and explain the game architecture |
+| P7.3 | DONE | Check the release files and record evidence and limitations |
+
+**Status key** · TODO, IN_PROGRESS, DONE or BLOCKED. DEFERRED records an explicit scope decision. P3.4 refers to a written record of the human match. The owner chose to skip that record, so automated checks remain separate.
+
+## Earlier phases
+
+### P0 · Reproducible local skeleton
 
 | ID | Status | Task |
 | --- | --- | --- |
@@ -12,7 +24,7 @@ Use TODO, IN_PROGRESS, DONE or BLOCKED. Record a blocker and next action in hand
 | P0.2 | DONE | Serve a local health check |
 | P0.3 | DONE | Write and repeat the startup recipe |
 
-## P1 · Rules without networking
+### P1 · Rules without networking
 
 | ID | Status | Task |
 | --- | --- | --- |
@@ -20,7 +32,7 @@ Use TODO, IN_PROGRESS, DONE or BLOCKED. Record a blocker and next action in hand
 | P1.2 | DONE | Resolve simultaneous moves |
 | P1.3 | DONE | Verify determinism and the limit |
 
-## P2 · Networked rooms
+### P2 · Networked rooms
 
 | ID | Status | Task |
 | --- | --- | --- |
@@ -30,14 +42,14 @@ Use TODO, IN_PROGRESS, DONE or BLOCKED. Record a blocker and next action in hand
 | P2.4 | DONE | Connect the gateway |
 | P2.5 | DONE | Exercise a live round |
 
-## P3 · Human playable milestone
+### P3 · Human playable milestone
 
 | ID | Status | Task |
 | --- | --- | --- |
 | P3.1 | DONE | Build the lobby |
 | P3.2 | DONE | Render and steer |
 | P3.3 | DONE | Prepare the two-device run |
-| P3.4 | BLOCKED | Capture the human milestone |
+| P3.4 | DEFERRED | Record device details and the human match result |
 | P3.5 | DONE | Add phone steering controls |
 | P3.6 | DONE | Rematch without a new room |
 | P3.7 | DONE | Replace the browser game with first-to-five air hockey and improve phone response and sync |
@@ -46,7 +58,7 @@ Use TODO, IN_PROGRESS, DONE or BLOCKED. Record a blocker and next action in hand
 | P3.10 | DONE | Make the opening serve playable and add clear room and result pop-ups |
 | P3.11 | DONE | Synchronize the countdown and protect the opening serve on a delayed connection |
 
-## P4 · Recovery and bounded failure
+### P4 · Recovery and bounded failure
 
 | ID | Status | Task |
 | --- | --- | --- |
@@ -55,7 +67,7 @@ Use TODO, IN_PROGRESS, DONE or BLOCKED. Record a blocker and next action in hand
 | P4.3 | DONE | Recover in the browser |
 | P4.4 | DONE | Test overload and cleanup |
 
-## P5 · Measurements
+### P5 · Measurements
 
 | ID | Status | Task |
 | --- | --- | --- |
@@ -64,18 +76,10 @@ Use TODO, IN_PROGRESS, DONE or BLOCKED. Record a blocker and next action in hand
 | P5.3 | DONE | Run and publish the baseline |
 | P5.4 | DONE | Evaluate one bottleneck |
 
-## P6 · Elective durable results
+### P6 · Elective durable results
 
 | ID | Status | Task |
 | --- | --- | --- |
-| P6.1 | TODO | Prepare optional storage |
-| P6.2 | TODO | Record terminal summaries |
-| P6.3 | TODO | Test database loss |
-
-## P7 · Portfolio release
-
-| ID | Status | Task |
-| --- | --- | --- |
-| P7.1 | TODO | Repeat from a fresh checkout |
-| P7.2 | TODO | Reconcile documentation |
-| P7.3 | TODO | Close the handoff |
+| P6.1 | DEFERRED | Prepare optional storage |
+| P6.2 | DEFERRED | Record terminal summaries |
+| P6.3 | DEFERRED | Test database loss |

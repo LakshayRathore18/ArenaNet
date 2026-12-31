@@ -1,6 +1,8 @@
 # Architecture decision records
 
-The owner adopted [002](002-runtime.md) in Phase 0 and [001](001-game.md) in Phase 1. Phase 2 adopts [003](003-wire.md), [004](004-ownership.md) and the admission portion of [005](005-sessions.md). Phase 4 adopts socket replacement and reconnect in [005](005-sessions.md). Phase 5 adopts evidence-based scaling in [007](007-scale.md). [Source audit](../RESEARCH.md) · [System contract](../../ARCHITECTURE.md) · [Progress](../../TODO.md)
+Start with [009 · Air hockey](009-air-hockey.md) for the current browser game. It supersedes the grid controls in 001 and the original rendering policy in 003. The shared room, recovery and rematch decisions still apply. [006 · Storage](006-storage.md) records why the server keeps rooms in memory.
+
+[Source audit](../architecture/RESEARCH.md) · [System contract](../architecture/REFERENCE.md) · [Progress](../../TODO.md)
 
 | Record | Question | Evidence that could change it |
 |---|---|---|

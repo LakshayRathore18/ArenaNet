@@ -1,14 +1,14 @@
-# Verification and benchmarking plan
+# Testing and benchmarks
 
-For local setup and verification see the [README](../README.md#run-locally) and [execution evidence](HANDOFF.md#implementation-evidence). The numbers below define workloads, rule fixtures and proposed benchmark targets. A number may move to the results section only with a reproducible benchmark. [Roadmap](ROADMAP.md) · [Protocol and rules](../ARCHITECTURE.md)
+For commands, start with the [developer guide](guides/DEVELOPMENT.md). For local setup and verification see the [README](../README.md#run-locally) and [execution evidence](project/HANDOFF.md#implementation-evidence). The numbers below define workloads, rule fixtures and proposed benchmark targets. A number may move to the results section only with a reproducible benchmark. [Roadmap](project/ROADMAP.md) · [Protocol and rules](architecture/REFERENCE.md)
 
 ## Deterministic fixtures
 
-For the browser game run `python -m pytest -q tests/test_hockey.py`. Verify target bounds, input ordering, rail rebounds, moving strikes, goal reset, five-goal freeze, stale messages and rematch. A 900-unit/s shot offset 45.9 units must deflect at both ends. Offsets 46 and 46.1 continue straight. Check remaining rebound travel and release from a center pinch. Start with `new_rink()`. Verify a moving paddle during the opening 30-tick hold and an idle return before tick 60. With idle paddles A wins 5–3 on tick 508.
+For the browser game run `python -m pytest -q tests/unit/test_hockey.py`. Verify target bounds, input ordering, rail rebounds, moving strikes, goal reset, five-goal freeze, stale messages and rematch. A 900-unit/s shot offset 45.9 units must deflect at both ends. Offsets 46 and 46.1 continue straight. Check remaining rebound travel and release from a center pinch. Start with `new_rink()`. Verify a moving paddle during the opening 30-tick hold and an idle return before tick 60. With idle paddles A wins 5–3 on tick 508.
 
 ### Original Grid Duel workload
 
-Run `python -m pytest -q tests/test_game.py` for [the Phase 1 tests](../tests/test_game.py). They compare every state for seeds 7, 42 and 101 under reversed input order and exchanged player seats, including the winner. The turn selection and acknowledgement fixture below belongs to the Phase 2 room tests. Number moves from 1. Apply listed turns just before the numbered move. Never advance a finished game.
+Run `python -m pytest -q tests/unit/test_game.py` for [the Phase 1 tests](../tests/unit/test_game.py). They compare every state for seeds 7, 42 and 101 under reversed input order and exchanged player seats, including the winner. The turn selection and acknowledgement fixture below belongs to the Phase 2 room tests. Number moves from 1. Apply listed turns just before the numbered move. Never advance a finished game.
 
 | Fixture | Input | Expected result |
 |---|---|---|
@@ -42,9 +42,9 @@ Test the room with an injected monotonic clock, then separately through a real s
 
 ### Run the network and recovery tests
 
-`python -m pytest -q` runs the protocol, room, registry and gateway tests alongside the game and health checks. These use an injected clock or in-process WebSockets. The [pressure tests](../tests/test_pressure.py) hold a sender in an ASGI send, fill a command queue, flood a connection with malformed messages, cancel a handshake and check cleanup during shutdown. The blocked sender test checks one queued snapshot and continued ticks in a second room.
+`python -m pytest -q` runs the protocol, room, registry and gateway tests alongside the game and health checks. These use an injected clock or in-process WebSockets. The [pressure tests](../tests/integration/test_pressure.py) hold a sender in an ASGI send, fill a command queue, flood a connection with malformed messages, cancel a handshake and check cleanup during shutdown. The blocked sender test checks one queued snapshot and continued ticks in a second room.
 
-Enable `ARENA_RUN_LIVE=1` to exercise real TCP connections and transport settings. The live tests cover concurrent matches, retention, pre-upgrade refusal, fragmented oversize data, graceful shutdown, seat resume and socket replacement. The heartbeat case pauses transport reads until the server detects the missing pong, then confirms the seat still has a fresh grace window. [Local instructions](../README.md#try-a-networked-match)
+Enable `ARENA_RUN_LIVE=1` to exercise real TCP connections and transport settings. The live tests cover concurrent matches, retention, pre-upgrade refusal, fragmented oversize data, graceful shutdown, seat resume and socket replacement. The heartbeat case pauses transport reads until the server detects the missing pong, then confirms the seat still has a fresh grace window. [Local instructions](guides/DEVELOPMENT.md#try-a-networked-match)
 
 ## Browser checks
 
@@ -52,22 +52,24 @@ Run the delayed join and delayed host cases with Edge on loopback. Delay the emu
 
 Hold a drag or key through countdown and verify movement before the opening shot. A tap released during countdown must send nothing. Check dialog titles and actions for unavailable rooms, reconnects, forfeit and both players' final outcomes. Escape should return focus to the invite input after an invalid code. Verify that View result restores the rematch controls and that a new round dismisses the result.
 
-The browser tests use independent Playwright contexts against a running server. They check invites and errors, mouse and keyboard control, a touch drag on a rotated rink, small portrait and landscape layouts, shared scores and terminal state, same-room rematch, forfeit, replacement and refresh. A mocked socket checks movement before acknowledgement, stale revision rejection and stopping after a stalled feed. Set `ARENA_BROWSER_MEASURE=1` to time focused keydown and emulated pointerdown through the first movement draw and first acknowledged draw. [Browser tests](../tests/browser/browser.test.js) · [Run instructions](../README.md#run-the-browser-tests)
+The browser tests use independent Playwright contexts against a running server. They check invites and errors, mouse and keyboard control, a touch drag on a rotated rink, small portrait and landscape layouts, shared scores and terminal state, same-room rematch, forfeit, replacement and refresh. A mocked socket checks movement before acknowledgement, stale revision rejection and stopping after a stalled feed. Set `ARENA_BROWSER_MEASURE=1` to time focused keydown and emulated pointerdown through the first movement draw and first acknowledged draw. [Browser tests](../tests/browser/browser.test.js) · [Run instructions](guides/DEVELOPMENT.md#run-the-browser-tests)
 
 The delayed-block test replays a two-tick delay with a controlled clock. Check paddle and puck separation, input through a 202 ms gap, suspension beyond 250 ms, recovery and interpolation under early and burst arrivals. The phone test checks Stats on a 320 px display. During human play, enable Stats, steer and record Input and FPS if a missed block occurs. Note whether the paddle was stationary or moving.
 
 ## Human gate
 
-Use **two people with two independently focused browsers**. A laptop and a phone can play together using keyboard and touch controls. Follow the [two-device guide](TWO_DEVICE_DEMO.md) to set the server origin, verify the connection and remove the temporary firewall rule if needed.
+The owner waived the detailed match record for this release. Use this checklist for future human playtests. Keep automated results separate.
+
+Use **two people with two independently focused browsers**. A laptop and a phone can play together using keyboard and touch controls. Follow the [two-device guide](guides/TWO_DEVICE_DEMO.md) to set the server origin, verify the connection and remove the temporary firewall rule if needed.
 
 1. A creates a room and shares just the code. B joins. Confirm seat labels, countdown and sides. A third independent context must fail to join.
 2. Have each human move the paddle visibly. Confirm the other person sees it. Compare terminal tick, score, winner and reason. Both people select Rematch and verify a fresh round with the same seats.
 3. At P4/P7 also reload during play, verify pause and restoration, then intentionally disconnect long enough to forfeit in a fresh round. Compare the final verdict wherever available. Exercise a second room concurrently with a scripted pair if necessary.
-4. Record in the handoff the revision, date, two device/browser versions, network, actions, observed results and failures. Redact credentials. Use participant labels only. A recording is optional. No human availability means P3.4 is BLOCKED, even if all synthetic tests pass.
+4. For a documented run, record the revision, date, two device/browser versions, network, actions, results and failures in the handoff. Redact credentials. Use participant labels only. A recording is optional.
 
 ## Hosted playtest checks
 
-Run `python -m pytest -q tests/test_render.py` to check the assigned HTTPS origin, rejection of other origins, missing URL, explicit override and hidden metrics behind a loopback proxy. These use simulated environment variables. After [deployment](../README.md#deploy-a-render-playtest) check the public page, 200 from `/healthz`, 404 from `/metrics` and a live create and join on two devices. Compare phone steering on Wi-Fi and mobile data in separate games. Record freezes and the terminal tick, score, winner and rematch separately from automated results.
+Run `python -m pytest -q tests/integration/test_render.py` to check the assigned HTTPS origin, rejection of other origins, missing URL, explicit override and hidden metrics behind a loopback proxy. These use simulated environment variables. After [deployment](guides/RENDER.md) check the public page, 200 from `/healthz`, 404 from `/metrics` and a live create and join on two devices. Compare phone steering on Wi-Fi and mobile data in separate games. Record freezes and the terminal tick, score, winner and rematch separately from automated results.
 
 ## P5 measurement contract
 
@@ -97,19 +99,19 @@ The following workload measures the original Grid Duel protocol. Use a separate 
 
 Use loopback-only GET /metrics with aggregate JSON counters and gauges. Include open sockets, active rooms by phase, admissions by result, turns received/consumed/rejected, snapshots sent/replaced, payload bytes, command queue peak, disconnects by cause, resumes, completions, timeouts and overruns. For lateness and step duration keep cumulative histogram counts at 1, 2, 5, 10, 20, 50, 100, 200, 500 ms and overflow. Subtract start counts from end counts. Report a bucket upper bound for percentiles, never invented precision. For raw driver samples use nearest rank, sorted item ceil(p × n) counting from 1. Report individual trial percentiles and ranges, never average percentiles. An empty sample is unavailable.
 
-Use structured lifecycle logs with timestamp, event, match UUID, phase, tick and reason where applicable. No raw messages, tokens, invite codes or high-cardinality metric labels. Keep metrics private even during LAN play. Use nonblocking or low-volume logging. [Research notes](RESEARCH.md#engineering-evidence-and-its-limits) explain timing and workload bias.
+Use structured lifecycle logs with timestamp, event, match UUID, phase, tick and reason where applicable. No raw messages, tokens, invite codes or high-cardinality metric labels. Keep metrics private even during LAN play. Use nonblocking or low-volume logging. [Research notes](architecture/RESEARCH.md#engineering-evidence-and-its-limits) explain timing and workload bias.
 
 ### Reproduce the measurements
 
 On Windows with `.venv` installed, run `& ./tools/benchmark.ps1 -Output .bench/phase5-baseline`. The runner uses a fresh server for each tier and seed, polls the actual Python interpreter processes once a second and writes environment, driver and resource JSON. Use `python -m tools.summarize .bench/phase5-baseline` to regenerate per-trial tables. CPU is percent of one logical core from process CPU-time deltas. Working set is resident memory. `-CheckRetention` adds a post-trial wait for all sockets and rooms to retire. To rehearse a one-pair run use `-Tiers 1 -Seeds 42 -Warmup 3 -Duration 12` with a separate output folder.
 
-For the focused recovery drill, set `ARENA_RUN_LIVE=1` and run `python -m pytest -q -s tests/test_live.py -k 'resume or heartbeat'`. The tests report elapsed times on the surviving client's clock and remaining grace from the pause snapshot. The normal-close trial times resume on an already opened socket. The heartbeat trial includes opening the replacement socket.
+For the focused recovery drill, set `ARENA_RUN_LIVE=1` and run `python -m pytest -q -s tests/integration/test_live.py -k 'resume or heartbeat'`. The tests report elapsed times on the surviving client's clock and remaining grace from the pause snapshot. The normal-close trial times resume on an already opened socket. The heartbeat trial includes opening the replacement socket.
 
 For the current air hockey response proxy, start the normal server, set `ARENA_BROWSER_CHANNEL=msedge` and `ARENA_BROWSER_MEASURE=1`, then run `node --test --test-name-pattern='measure focused' tests/browser/browser.test.js`. The probe captures keydown or emulated touch pointerdown and records the first canvas draw with movement and the first draw with an acknowledged target. It measures browser code through the draw call. The physical display and a human's input are outside this measurement.
 
 ## Results register
 
-The [2026-12-30 air hockey check](HANDOFF.md#implementation-evidence) records one simulated phone and keyboard pair on loopback. The 2026-12-30 Windows Grid Duel baseline covers nine five-minute windows at 1, 5 and 10 requested pairs. The report includes the machine, source manifest, raw evidence archive and reproduction commands. [Loopback baseline](benchmarks/2026-12-30-loopback.md)
+The [air hockey checks](project/HANDOFF.md#implementation-evidence) cover simulated desktop and mobile play, delays and recovery. The 2026-12-30 Windows Grid Duel baseline covers nine five-minute windows at 1, 5 and 10 requested pairs. The report includes the machine, source manifest, raw evidence archive and reproduction commands. [Loopback baseline](benchmarks/2026-12-30-loopback.md)
 
 - Record revision and dirty state, date, CPU model and core count, RAM, OS and WSL limits, Python and package versions, browser where relevant, transport settings, workers, log level, storage state, driver host and network.
 - Include exact setup and trial commands, seeds, warmup, windows, actual concurrency over time, sample counts, percentiles, throughput, CPU and memory, recovery outcomes, correctness failures and excluded samples with reasons.

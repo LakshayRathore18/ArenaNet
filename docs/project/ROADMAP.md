@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Start only after the owner approves the plan. [TODO](../TODO.md) owns status. Read [architecture](../ARCHITECTURE.md) for exact fields, limits and timing and [testing](TESTING.md) for evidence requirements. Work in numerical order within each phase. Each row depends on the preceding row unless stated otherwise. Run the relevant tests after each task, record command, environment and observed result in [handoff](HANDOFF.md), and update TODO. Keep the last working demo usable. Close a phase only after its gate passes and its artifacts and limitations are documented.
+The [tracker](../../TODO.md) holds current status. This roadmap preserves the original phase goals, including the Grid Duel prototype. [Air hockey](../architecture/README.md) replaced the browser game in P3.7. The [technical reference](../architecture/REFERENCE.md) describes current behavior. See [testing](../TESTING.md) and [run history](HANDOFF.md) for evidence.
 
 ## P0 · Reproducible local skeleton
 
@@ -14,11 +14,11 @@ Start only after the owner approves the plan. [TODO](../TODO.md) owns status. Re
 
 ## P1 · Rules without networking
 
-**Goal and prerequisite.** P0 passing. Produce a deterministic app/game.py and tests/test_game.py callable without a server.
+**Goal and prerequisite.** P0 passing. Produce a deterministic app/game.py and tests/unit/test_game.py callable without a server.
 
 - P1.1 **Model the starting board**. Define direction vectors, player and board state, initialization and bounds checks. Assert exact starts, initial occupancy, tick zero and independence of two instances.
 - P1.2 **Resolve simultaneous moves**. Implement a pure step(state, turns) using the two-destination rule. Table-test straight, turn, reversal, boundary, own trail, opposing trail, same target, swap, one or both crashing and terminal immutability.
-- P1.3 **Verify determinism and the limit**. Replay a seeded stream twice and compare each state. Reverse seat iteration to check order independence. Test tick 200 both safe and with impact using the [long route](TESTING.md#deterministic-fixtures). Assert two additional occupied cells on every safe step and no out-of-range writes.
+- P1.3 **Verify determinism and the limit**. Replay a seeded stream twice and compare each state. Reverse seat iteration to check order independence. Test tick 200 both safe and with impact using the [long route](../TESTING.md#deterministic-fixtures). Assert two additional occupied cells on every safe step and no out-of-range writes.
 
 **Exit evidence.** Tests pass including no-input draw on tick 28. Investigate off-by-one bounds or sequential mutation if swapping seat order changes the outcome. Explain simultaneous resolution and why a pure function is easy to replay.
 
@@ -26,7 +26,7 @@ Start only after the owner approves the plan. [TODO](../TODO.md) owns status. Re
 
 **Goal and prerequisite.** P1 stable. Produce a protocol and server playable by two scripted sockets. Use a controllable monotonic clock for room tests and a real Uvicorn process for transport tests.
 
-- P2.1 **Define v1 contracts**. Add strict protocol models and snapshot serializer. Set example frames in tests/test_protocol.py. Verify round trip, unique occupied indices, no token in shared frames, malformed JSON, unsupported version, forged position, invalid seq and extra keys.
+- P2.1 **Define v1 contracts**. Add strict protocol models and snapshot serializer. Set example frames in tests/unit/test_protocol.py. Verify round trip, unique occupied indices, no token in shared frames, malformed JSON, unsupported version, forged position, invalid seq and extra keys.
 - P2.2 **Implement the room owner**. Add app/room.py with bounded queue, seat identities, pending turns, immutable publications and deadlines. Implement WAITING, COUNTDOWN, RUNNING and FINISHED. Before P4 active disconnect forfeits. Test tick ordering, clock stalls, ack gaps, reversed input and timers without sleeps.
 - P2.3 **Implement registry and admission**. Create app/registry.py. Allocate UUID, secure invite and credentials. Handle code collision, room cap and conditional cleanup. Race two joins for B, require exactly one success. Verify unknown code, expired room and two independent boards.
 - P2.4 **Connect the gateway**. Mount /ws with exact origin allowlist, message and rate limits, handshake timeout, connection cap, Uvicorn size settings and private welcome. Default to `http://127.0.0.1:8000` as the accepted Origin. Update the launch recipe and live tests to select `--ws websockets --ws-max-size 512 --ws-max-queue 16`. Wire one reader and one independent latest-snapshot sender per connection. Ensure disconnect is delivered on every exit and cancel companion tasks.
@@ -41,16 +41,16 @@ Start only after the owner approves the plan. [TODO](../TODO.md) owns status. Re
 - P3.1 **Build the lobby**. Serve web/index.html, style and JS. Add create, enter code, copyable invite, seat label, waiting, error and new-game controls. Derive /ws from page location. Show a failed join clearly. Test two independent browser contexts and a rejected third.
 - P3.2 **Render and steer**. Draw the 31×21 board with distinguishable heads and trails. Show phase, countdown, tick and result. Map arrows and WASD to directions, suppress repeat and scrolling, increment seq, ignore stale revisions and reset all local state for a new match. Check no local movement when snapshots stop.
 - P3.3 **Prepare the two-device run**. Document trusted LAN setup, explicit origin, firewall scope and teardown. Smoke-test both page and WS from separate devices where possible. Verify clean forfeit and fresh room creation after leaving.
-- P3.4 **Capture the human milestone**. Have two people independently steer in the same room. Record date, devices, browser versions, steps, visible steering by both, matching outcome and rematch result. Redact credentials. If unavailable mark this task BLOCKED and retain separate automated evidence.
+- P3.4 **Capture the human milestone**. Have two people independently steer in the same room. Record date, devices, browser versions, steps, visible steering by both, matching outcome and rematch result. Redact credentials. The owner skipped this record for the current release. Retain separate automated evidence.
 - P3.5 **Add phone steering controls**. Provide on-screen direction buttons with at least 44 px touch targets. Fit the board and controls together in phone portrait and landscape. Use the same turn sender as the keyboard. Verify a touch browser and a keyboard browser can play a live round and agree on the result.
 - P3.6 **Rematch without a new room**. Let both connected players choose a rematch while the final board is retained. Start a fresh board on the same invite and seats after both choose it. Verify that delayed input, repeated votes, disconnect and expiry leave the room consistent.
-- P3.7 **Switch browser play to air hockey**. Support finger and mouse dragging and keyboard movement, smooth the display between server updates, and end at five goals. Test server-owned collisions and scores, local response, stalled snapshots, shared results and a same-room rematch. P3.4 now requires air hockey play on two devices.
+- P3.7 **Switch browser play to air hockey**. Support finger and mouse dragging and keyboard movement, smooth the display between server updates, and end at five goals. Test server-owned collisions and scores, local response, stalled snapshots, shared results and a same-room rematch. Use air hockey for any future two-device test.
 - P3.8 **Prepare the Render playtest**. Provide a free single-worker Blueprint and dashboard instructions. Check the launch settings locally, test the hosted Origin policy and disable hosted metrics. Record any actual hosted run separately from local tests.
 - P3.9 **Improve gameplay accuracy and synchronization**. Reproduce a skipped edge hit and a late block. Check moving contacts across each substep, limit preview near the puck, adapt interpolation to irregular updates and offer optional input timing and frame rate. Verify short gaps, stalls and recovery.
 - P3.10 **Make the first serve playable and surface room events**. Verify control before launch, an opening return without input, rematches, and accessible pop-ups for admission failures, disconnects, recovery and results on desktop and phone.
 - P3.11 **Synchronize room startup**. Wait for both screens, compensate countdown delivery delay and check live updates before the first shot. Delay either seat and verify recovery, bounded waits and playable controls.
 
-**Exit evidence.** Both humans report the same final tick and outcome and can play again. Check the input method, match phase, keyboard focus, mixed ws/wss, LAN connectivity and origin mismatch if steering fails. Explain why the screens can differ briefly while the verdict agrees. P4 and P5 engineering may proceed from P3.3 if human scheduling alone blocks P3.4. Final signoff still requires P3.4.
+**Human playtest criteria.** Both humans report the same final tick and outcome and can play again. Check the input method, match phase, keyboard focus, mixed ws/wss, LAN connectivity and origin mismatch if steering fails. Explain why the screens can differ briefly while the verdict agrees. P4 and P5 engineering may proceed from P3.3 if human scheduling alone blocks P3.4. The owner waived the detailed human match record for this release.
 
 ## P4 · Recovery and bounded failure
 
@@ -76,7 +76,7 @@ Start only after the owner approves the plan. [TODO](../TODO.md) owns status. Re
 
 ## P6 · Elective durable results
 
-**Goal and prerequisite.** After P5, decide whether a durable result matters for the demo. This phase can be skipped in full. Keep the default installation independent of PostgreSQL.
+**Scope decision.** The owner chose [in-memory guest matches](../adr/006-storage.md). The following tasks and checks apply only if persistent results become a requirement in a future release.
 
 - P6.1 **Prepare optional storage**. Add optional psycopg dependency, local PostgreSQL Compose setup, environment example without credentials and db/001_match_results.sql. Verify schema on an empty database and reject invalid results.
 - P6.2 **Record terminal summaries**. Emit one result per played match to the bounded worker. Implement parameterized insert, conflict handling, timeouts, retries, counters and bounded shutdown. Verify duplicate delivery leaves exactly one row.
@@ -86,9 +86,9 @@ Start only after the owner approves the plan. [TODO](../TODO.md) owns status. Re
 
 ## P7 · Portfolio release
 
-**Goal and prerequisite.** P3.4, P4 and P5 complete. P6 verified or explicitly deferred in handoff. Deliver a reproducible demonstration and defensible claims.
+**Goal and prerequisite.** P4 and P5 are the engineering prerequisites. The owner skipped the detailed P3.4 record and optional P6 storage. Deliver a reproducible demonstration and defensible claims.
 
-- P7.1 **Repeat from a fresh checkout**. Follow README in a clean checkout or a clean copy of the source tree if still unversioned. Run all default checks and optional integration tests if enabled. Rehearse two people playing, refresh recovery, grace expiry, parallel rooms, terminal verdict, process restart and clean shutdown.
+- P7.1 **Repeat from a fresh checkout**. Follow README in a clean checkout or a clean copy of the source tree if still unversioned. Run all default checks and optional integration tests if enabled. Exercise refresh recovery, grace expiry, parallel rooms, the terminal verdict, process restart and clean shutdown. Label automated sessions separately from human play.
 - P7.2 **Reconcile documentation**. Update architecture, ADRs, demo script, testing report and interview notes to match observed behavior. Cross-check every numeric claim against recorded runs. Label unbuilt alternatives and storage status.
 - P7.3 **Close the handoff**. Record final environment, revision, commands, outcomes, known issues and deferred work. Confirm no secrets or generated environments tracked. Verify checklist against evidence and link the runnable instructions.
 

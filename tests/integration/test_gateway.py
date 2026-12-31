@@ -79,6 +79,13 @@ def test_idle_handshake_uses_capacity_and_expires(client, monkeypatch):
     with client.websocket_connect("/ws", headers=ORIGIN) as ws:
         ws.send_json({"v": 1, "type": "create"})
         assert ws.receive_json()["type"] == "welcome"
+        assert ws.receive_json()["phase"] == "WAITING"
+        # Wait for the gateway to close before the test client cancels its task.
+        ws.send_json({"v": 1, "type": "create"})
+        assert ws.receive_json()["reason"] == "invalid"
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_text()
+        assert exc.value.code == 1008
 
 
 def test_private_welcome_precedes_state_and_excess_turns_pause(client, monkeypatch):

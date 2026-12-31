@@ -2,9 +2,9 @@
 
 [009](009-air-hockey.md) supersedes the direction and rendering choices for the browser game.
 
-**Adopted in Phase 2 · 2026-12-30** · [Wire contract](../../ARCHITECTURE.md#wire-contract) · [Transport research](../RESEARCH.md#engineering-evidence-and-its-limits)
+**Adopted in Phase 2 · 2026-12-30** · [Wire contract](../architecture/REFERENCE.md#wire-contract) · [Transport research](../architecture/RESEARCH.md#engineering-evidence-and-its-limits)
 
-Phase 2 uses Uvicorn's legacy WebSocket backend because the pinned implementation supports both message size and receive queue limits. Uvicorn has deprecated this backend. Reverify transport bounds before upgrading or selecting a different backend. [Uvicorn settings](https://uvicorn.dev/settings/#implementation) · [Live tests](../../tests/test_live.py)
+Phase 2 uses Uvicorn's legacy WebSocket backend because the pinned implementation supports both message size and receive queue limits. Uvicorn has deprecated this backend. Reverify transport bounds before upgrading or selecting a different backend. [Uvicorn settings](https://uvicorn.dev/settings/#implementation) · [Live tests](../../tests/integration/test_live.py)
 
 **Problem.** Browsers need prompt server updates even if neither player presses a key. After a slow frame or reconnect the client must know which state to trust.
 
