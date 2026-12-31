@@ -28,11 +28,13 @@ Both screens show **tick 41** of the same live session. Find the white puck near
 
 Each browser sends paddle targets over a WebSocket. One Python task per room moves both paddles, calculates the puck's path and sends the current rink back to both players. The browser previews local movement so steering feels responsive.
 
+React renders the lobby, scores and dialogs. A canvas animation loop draws the rink and handles fast input. FastAPI serves the Vite build and the game's WebSocket from the same address.
+
 [Follow the match from invite to rematch](docs/README.md) · [Learn WebSockets from scratch](docs/WEBSOCKETS.md) · [Practice explaining the design](docs/INTERVIEW.md)
 
 ## Run locally
 
-Use **Python 3.12** and Git. Start in a fresh terminal.
+Use **Python 3.12**, **Node.js 22.12 or newer in the 22.x series**, and Git. Start in a fresh terminal.
 
 ```sh
 git clone https://github.com/LakshayRathore18/ArenaNet.git
@@ -45,6 +47,8 @@ cd ArenaNet
 python -m venv .venv
 $env:Path = "$PWD\.venv\Scripts;$env:Path"
 python -m pip install -r requirements.txt
+npm.cmd ci --prefix web
+npm.cmd --prefix web run build
 ```
 
 **Linux, macOS or WSL** · Use a separate virtual environment for each operating system.
@@ -53,6 +57,8 @@ python -m pip install -r requirements.txt
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
+npm ci --prefix web
+npm --prefix web run build
 ```
 
 **Start the server** in the same terminal.
@@ -83,7 +89,7 @@ The default suite skips the optional live socket tests. The [developer guide](do
 | Path | What lives here |
 | --- | --- |
 | [app/](app/) | Python server, WebSocket handling, room ownership and game rules |
-| [web/](web/) | Lobby, input, canvas rendering and result dialogs |
+| [web/](web/) | React screens, WebSocket session, input and canvas rendering |
 | [tests/](tests/) | [Unit](tests/unit/), [integration](tests/integration/) and [browser](tests/browser/) checks |
 | [tools/](tools/) | Local load generator, benchmark server and result summaries |
 | [docs/](docs/README.md) | Project walkthrough, interview Q&A and supporting references |

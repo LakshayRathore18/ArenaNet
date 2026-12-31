@@ -95,3 +95,11 @@ The [tracker](../../TODO.md) holds current status. This roadmap preserves the or
 - P7.5 **Teach WebSockets from scratch**. Explain the upgrade, show how ArenaNet uses the connection, and include a local message inspection exercise and interview answers. [WebSocket guide](../WEBSOCKETS.md)
 
 **Exit evidence.** A reader can reproduce the demo and explain one failure trace and one benchmark limitation. Fix undocumented setup dependencies, inconsistent diagrams and unverifiable claims before closing. Explain the next scaling step and what observation would trigger it.
+
+## P8 · React frontend
+
+**Goal and prerequisite.** Build on the working Phase 7 demo. Keep the existing two-player game, canvas controls, visuals and same-origin deployment while moving the UI to React.
+
+- P8.1 **Migrate and verify the frontend**. Render the lobby, match information and native dialogs as components. Connect the existing canvas loop and WebSocket session to the React UI. Build with Vite and serve the output from FastAPI both locally and on the single Render service. Document setup and deployment.
+
+**Exit evidence.** Reproduce install and production build. Run Python, lint and two-context browser checks for admission, synchronized startup, keyboard and emulated touch steering, recovery, result and rematch. Keep hosted deployment and physical-device evidence separate.

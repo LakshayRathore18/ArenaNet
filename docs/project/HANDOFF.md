@@ -1,6 +1,6 @@
 # Session handoff
 
-**Current checkpoint · [ArenaNet on Render](https://arenanet.onrender.com/) runs the synchronized two-player game.** The owner confirmed the startup fix and chose to skip reconstructing a detailed human match record. Use the [project tracker](../../TODO.md) for status.
+**Current checkpoint · The React client passed production-build checks on loopback.** The [Render release](../guides/RENDER.md#updating-an-existing-service) requires a manual deployment. The owner chose to skip reconstructing a detailed human match record. Use the [project tracker](../../TODO.md) for status.
 
 - [Run locally](../../README.md#run-locally) · [How the game works](../README.md) · [Deployment](../guides/RENDER.md) · [Test commands](../guides/DEVELOPMENT.md)
 - Start with the [project walkthrough](../README.md), [WebSocket guide](../WEBSOCKETS.md) or [interview Q&A](../INTERVIEW.md). The [testing guide](../guides/TESTING.md) is under developer guides.
@@ -25,6 +25,18 @@ Replace the current checkpoint with the latest verified state. Append compact ev
 | Next action | One eligible task ID, prerequisite and first file to read |
 
 ## Implementation evidence
+
+### 2026-12-31 · P8.1 · React migration based on 238c162
+
+**Scope.** The owner approved the proposal to move the existing frontend to React and Vite, retain the current design and controls, and keep FastAPI and the WebSocket on the same origin. This adopts a frontend build step under [ADR 010](../adr/010-react-client.md).
+
+**Files.** Added `web/main.jsx`, `web/notice.jsx`, `web/session.js` and Vite configuration with locked npm dependencies. Replaced the old page bootstrapping and bound the rink to React refs. Changed `app/main.py` to serve the built client and `render.yaml` to build it. Updated route and browser tests, local setup, architecture, WebSocket guide, deployment instructions and interview notes. The browser probes use the production entry URL and native drawing calls. The isolated rink replay supplies its own draw callback.
+
+**Verification.** On Windows with Python 3.12.13 and Node 22.13.1, `npm.cmd ci --prefix web --include=dev` and `npm.cmd --prefix web run build` passed. The rebuilt asset names matched the Playwright run. With `ARENA_RUN_LIVE=1`, `python -m pytest -q --tb=short` passed all 140. `python -m pip check`, `python -m ruff check .` and `python -m ruff format --check .` passed. The pre-migration baseline had one intermittent TestClient teardown error. The focused gateway rerun and final live-enabled run passed.
+
+**Browser.** With `ARENA_BROWSER_CHANNEL=msedge` and `ARENA_BROWSER_MEASURE=1`, `node --test tests/browser/browser.test.js` passed all 13 against one loopback worker serving the production bundle with simulated Render settings. Both delayed-start cases held the puck at center on tick 48. A separate Vite dev run on port 5173 proxied `/ws` to FastAPI on port 8000 and passed the two admission and unavailable-invite tests. Checked relative documentation links and anchors and `git diff --check`.
+
+**Limits and next action.** The existing Uvicorn WebSocket deprecation warning remains. Browser evidence used emulated touch and two local contexts. Physical phone play and hosted deployment were outside this verification. No further task ID is scheduled. For release, sync the Blueprint and deploy manually between games.
 
 ### 2026-12-31 · P7.5 · WebSocket guide based on a6eb7c2
 

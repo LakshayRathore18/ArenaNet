@@ -64,7 +64,7 @@ A **tick** counts physics steps. A **revision** (`rev`) counts room updates, inc
 
 | If you want to see… | Read |
 | --- | --- |
-| How the browser opens the connection and reacts to `open`, `message` and `close` | [web/app.js](../web/app.js) |
+| How the browser opens the connection and reacts to `open`, `message` and `close` | [web/session.js](../web/session.js) |
 | Where FastAPI receives `/ws` and the gateway admits and validates connections | [app/main.py](../app/main.py) and [app/gateway.py](../app/gateway.py) |
 | How the server defines message shapes and versions | [app/protocol.py](../app/protocol.py) |
 | How input becomes a tick and how snapshots reach each sender | [app/room.py](../app/room.py) |

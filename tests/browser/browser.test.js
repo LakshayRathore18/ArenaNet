@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
 
@@ -315,26 +316,27 @@ test("local preview works before ack, rejects stale frames and stops on a stalle
 
 test("a delayed block cannot preview through the puck and a short gap keeps controls", async (t) => {
   const page = await newPage(t, { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
-  await page.route(/\/static\/app\.js$/, (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
-  await page.route(/\/static\/board\.js$/, (route) => route.fulfill({
+  const source = await readFile(new URL("../../web/rink.js", import.meta.url), "utf8");
+  await page.route("**/__test/rink.js", (route) => route.fulfill({
     contentType: "text/javascript",
-    body: `
-      import { drawBoard as draw } from "./board.js?source";
-      export function drawBoard(frame) {
-        draw(frame);
-        if (frame?.phase === "RUNNING") window.lastDraw = frame;
-      }
-    `,
+    body: source,
   }));
-  await page.reload();
   const samples = await page.evaluate(async () => {
-    const { setupRink } = await import("/static/rink.js");
+    const { setupRink } = await import("/__test/rink.js");
     let now = 0;
     let draw;
+    let lastDraw;
     let inputs = 0;
     performance.now = () => now;
     window.requestAnimationFrame = callback => { draw = callback; };
-    const rink = setupRink(() => ++inputs);
+    const board = document.querySelector("#board");
+    const rink = setupRink({
+      canvas: board,
+      toggle: document.querySelector("#stats-toggle"),
+      statsOutput: document.querySelector("#stats"),
+      drawBoard: (frame) => { lastDraw = frame; },
+      sendTarget: () => ++inputs,
+    });
     const update = (tick, x, y, ack) => rink.update({
       phase: "RUNNING", tick, puck: { x: 240, y },
       players: { A: { x, y: 620, score: 0, ack }, B: { x: 240, y: 100, score: 0, ack: 0 } },
@@ -343,7 +345,6 @@ test("a delayed block cannot preview through the puck and a short gap keeps cont
       for (const type of ["keydown", "keyup"]) document.body.dispatchEvent(
         new KeyboardEvent(type, { key: "d", bubbles: true }));
     };
-    const board = document.querySelector("#board");
     board.getBoundingClientRect = () => ({ left: 0, top: 0, width: 480, height: 720 });
     board.setPointerCapture = () => {};
     const gaps = [];
@@ -354,7 +355,7 @@ test("a delayed block cannot preview through the puck and a short gap keeps cont
         isPrimary: true, button: 0, clientX: 240, clientY: 620,
       }));
       draw();
-      const { players, puck } = window.lastDraw;
+      const { players, puck } = lastDraw;
       gaps.push(Math.hypot(players.A.x - puck.x, players.A.y - puck.y));
     }
     now = 335;
@@ -367,15 +368,15 @@ test("a delayed block cannot preview through the puck and a short gap keeps cont
     const stalled = inputs;
     update(13, 240, 360, 1);
     key();
-    const y = window.lastDraw.puck.y;
+    const y = lastDraw.puck.y;
     now += 100;
     update(14, 240, 390, 3);
     now += 25;
     draw();
-    const before = window.lastDraw.puck.y;
+    const before = lastDraw.puck.y;
     update(15, 240, 420, 3);
     draw();
-    const after = window.lastDraw.puck.y;
+    const after = lastDraw.puck.y;
     // Four positions arrive together after a pause. The paddle dodged the puck.
     now += 300;
     update(20, 240, 560, 3);
@@ -387,9 +388,10 @@ test("a delayed block cannot preview through the puck and a short gap keeps cont
     for (let i = 0; i < 5; i++) {
       now += 8;
       draw();
-      const { players, puck } = window.lastDraw;
+      const { players, puck } = lastDraw;
       gaps.push(Math.hypot(players.A.x - puck.x, players.A.y - puck.y));
     }
+    rink.dispose();
     return { gaps, shortGap, stalled, recovered: inputs, y, before, after };
   });
   assert.ok(Math.min(...samples.gaps) >= 46, JSON.stringify(samples));
@@ -444,7 +446,9 @@ test("refresh restores the seat during countdown and play", { timeout: 20000 }, 
     }
     let release;
     const pendingScript = new Promise((resolve) => { release = resolve; });
-    await host.route("**/static/app.js", async (route) => {
+    const entry = await host.locator('script[type="module"][src]').getAttribute("src");
+    const entryUrl = new URL(entry, base).href;
+    await host.route(entryUrl, async (route) => {
       await pendingScript;
       await route.continue();
     });
@@ -475,7 +479,7 @@ test("refresh restores the seat during countdown and play", { timeout: 20000 }, 
     assert.equal(first.players.A.connected, true);
     if (title === "Get ready") assert.ok(first.remaining_ms < 3000);
     host.off("websocket", capture);
-    await host.unroute("**/static/app.js");
+    await host.unroute(entryUrl);
   }
 });
 
@@ -542,23 +546,38 @@ test("measure focused key and touch to first movement and acknowledged draw", {
   const host = await newPage(t);
   const phone = await newPage(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   for (const page of [host, phone]) {
-    await page.route(/\/static\/board\.js$/, (route) => route.fulfill({
-      contentType: "text/javascript",
-      body: `
-        import { drawBoard as draw } from "./board.js?measurement-source";
-        export function drawBoard(snapshot) {
-          draw(snapshot);
-          const probe = window.probe;
-          if (!probe || !snapshot) return;
-          const own = snapshot.players[probe.seat];
-          if (!own) return;
-          const elapsed = performance.now() - probe.start;
-          if (own.x !== 240 || own.y !== (probe.seat === "A" ? 620 : 100)) probe.moveMs ??= elapsed;
-          if (own.ack >= 1) probe.ackMs ??= elapsed;
-        }
-      `,
-    }));
     await page.addInitScript((seat) => {
+      const listen = WebSocket.prototype.addEventListener;
+      WebSocket.prototype.addEventListener = function (type, callback, options) {
+        if (type !== "message") return listen.call(this, type, callback, options);
+        return listen.call(this, type, (event) => {
+          callback.call(this, event);
+          const frame = JSON.parse(event.data);
+          if (window.probe && frame.phase === "RUNNING" && frame.players?.[seat]?.ack >= 1) {
+            window.probe.ackReceived = true;
+          }
+        }, options);
+      };
+
+      const drawImage = CanvasRenderingContext2D.prototype.drawImage;
+      let sprite = 0;
+      CanvasRenderingContext2D.prototype.drawImage = function (...args) {
+        drawImage.apply(this, args);
+        const probe = window.probe;
+        if (!probe || this.canvas.id !== "board") return;
+        const [image, x, y] = args;
+        if (image.width === this.canvas.width) {
+          sprite = 0;
+          return;
+        }
+        sprite += 1;
+        const elapsed = performance.now() - probe.start;
+        if (sprite === (seat === "A" ? 1 : 2) && (x + 56 !== 240 || y + 56 !== (seat === "A" ? 620 : 100))) {
+          probe.moveMs ??= elapsed;
+        }
+        if (sprite === 3 && probe.ackReceived) probe.ackMs ??= elapsed;
+      };
+
       document.addEventListener(seat === "A" ? "keydown" : "pointerdown", (event) => {
         if (event.key === "ArrowUp" || event.target.id === "board") {
           window.probe = { seat, start: performance.now(), focused: document.hasFocus() };

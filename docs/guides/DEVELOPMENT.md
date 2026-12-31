@@ -12,6 +12,12 @@ To use a different port, include it in the page address and set `ARENA_ALLOWED_O
 | Gateway, recovery, metrics and hosted settings | `python -m pytest -q tests/integration` |
 | All default checks | `python -m pytest -q` |
 
+## Edit the React client
+
+Build the client with the [local setup commands](../../README.md#run-locally) before launching FastAPI to try the production bundle. The build goes into the ignored `web/dist` directory.
+
+For Vite hot reload, start FastAPI on port 8000 with both loopback origins allowed. In PowerShell, set `$env:ARENA_ALLOWED_ORIGINS = 'http://127.0.0.1:8000,http://127.0.0.1:5173'` before starting Uvicorn. In a POSIX shell, use `export ARENA_ALLOWED_ORIGINS='http://127.0.0.1:8000,http://127.0.0.1:5173'`. In a second shell, run `npm --prefix web run dev` (`npm.cmd` on Windows). Open `http://127.0.0.1:5173`. Vite proxies `/ws` to FastAPI.
+
 ## Try a networked match
 
 The original Grid Duel integration tests start their own one-worker Uvicorn process on a free loopback port. They start two matches, steer both seats, compare the shared snapshots and wait for the 30-second retention period. They also verify recovery, transport rejection and server shutdown. Run them from the project root with the virtual environment active.
@@ -53,7 +59,7 @@ The original Grid Duel workload met both latency targets at ten pairs in three t
 
 ## Run the browser tests
 
-The app runs with Python alone. The optional browser tests use Node.js 20 or newer and exercise the live server with independent browser contexts. Start ArenaNet with the [local command](../../README.md#run-locally), then run these commands in another PowerShell shell to use installed Microsoft Edge.
+Build and start ArenaNet with the [local commands](../../README.md#run-locally). The browser suite uses independent contexts against FastAPI serving the production build. Run these commands in another PowerShell shell to use installed Microsoft Edge.
 
 ```powershell
 npm.cmd ci --prefix tests/browser

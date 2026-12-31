@@ -1,10 +1,8 @@
-const canvas = document.getElementById("board");
-const paint = canvas.getContext("2d");
 const ice = "#56edff";
 const coral = "#ff687f";
 const rink = document.createElement("canvas");
-rink.width = canvas.width;
-rink.height = canvas.height;
+rink.width = 480;
+rink.height = 720;
 
 function circle(ctx, x, y, radius) {
   ctx.beginPath();
@@ -122,18 +120,21 @@ function render(ctx, state) {
   ctx.drawImage(sprites.puck, state.puck.x - 56, state.puck.y - 56);
 }
 
-export function drawBoard(state) {
-  render(paint, state);
+export function createBoardRenderer(canvas) {
+  const paint = canvas.getContext("2d");
+  return (state) => render(paint, state);
 }
 
-const demo = document.getElementById("demo").getContext("2d");
-render(demo, { players: { A: { x: 174, y: 544 }, B: { x: 312, y: 149 } }, puck: { x: 302, y: 310 } });
-const streak = demo.createLinearGradient(290, 330, 205, 478);
-streak.addColorStop(0, "#ffffffa0");
-streak.addColorStop(1, "#56edff00");
-demo.fillStyle = streak;
-demo.beginPath();
-demo.moveTo(282, 322);
-demo.lineTo(302, 336);
-demo.lineTo(198, 486);
-demo.fill();
+export function drawPreview(canvas) {
+  const demo = canvas.getContext("2d");
+  render(demo, { players: { A: { x: 174, y: 544 }, B: { x: 312, y: 149 } }, puck: { x: 302, y: 310 } });
+  const streak = demo.createLinearGradient(290, 330, 205, 478);
+  streak.addColorStop(0, "#ffffffa0");
+  streak.addColorStop(1, "#56edff00");
+  demo.fillStyle = streak;
+  demo.beginPath();
+  demo.moveTo(282, 322);
+  demo.lineTo(302, 336);
+  demo.lineTo(198, 486);
+  demo.fill();
+}

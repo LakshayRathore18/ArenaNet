@@ -1,6 +1,3 @@
-import { drawBoard } from "./board.js";
-
-const canvas = document.getElementById("board");
 const keys = new Map([
   ["arrowup", [0, -1]], ["w", [0, -1]], ["arrowdown", [0, 1]], ["s", [0, 1]],
   ["arrowleft", [-1, 0]], ["a", [-1, 0]], ["arrowright", [1, 0]], ["d", [1, 0]],
@@ -31,9 +28,7 @@ function crossesPaddle(from, to) {
   });
 }
 
-function setupStats() {
-  const toggle = document.getElementById("stats-toggle");
-  const stats = document.getElementById("stats");
+function setupStats(toggle, stats, signal) {
   const sent = new Map();
   let start, frames, delay;
 
@@ -45,7 +40,7 @@ function setupStats() {
     stats.textContent = "";
   }
 
-  toggle.addEventListener("change", reset);
+  toggle.addEventListener("change", reset, { signal });
   return {
     reset,
     send(seq, now) {
@@ -70,11 +65,13 @@ function setupStats() {
   };
 }
 
-export function setupRink(sendTarget) {
+export function setupRink({ canvas, toggle, statsOutput, drawBoard, sendTarget }) {
+  const listeners = new AbortController();
+  const options = { signal: listeners.signal };
   let state, seat, previous, receivedAt, animation, lastDraw, blendMs;
   let pointer, heldPoint, target, preview, pending, sentAt, sentSeq;
   const pressed = new Set();
-  const stats = setupStats();
+  const stats = setupStats(toggle, statsOutput, listeners.signal);
 
   function stop(keepPointer = false) {
     cancelAnimationFrame(animation);
@@ -130,18 +127,18 @@ export function setupRink(sendTarget) {
     pointer = event.pointerId;
     canvas.setPointerCapture(pointer);
     point(event);
-  });
+  }, options);
   canvas.addEventListener("pointermove", (event) => {
     if (event.pointerId === pointer) point(event);
-  });
+  }, options);
   function releasePointer() {
     pointer = heldPoint = null;
   }
-  canvas.addEventListener("lostpointercapture", releasePointer);
+  canvas.addEventListener("lostpointercapture", releasePointer, options);
   window.addEventListener("blur", () => {
     pressed.clear();
     releasePointer();
-  });
+  }, options);
 
   function nudge(dx, dy, distance) {
     const origin = target ?? state.players[seat];
@@ -158,8 +155,8 @@ export function setupRink(sendTarget) {
     if (event.repeat || pressed.has(key)) return;
     pressed.add(key);
     if (active()) nudge(...keys.get(key), 22);
-  });
-  document.addEventListener("keyup", (event) => pressed.delete(event.key.toLowerCase()));
+  }, options);
+  document.addEventListener("keyup", (event) => pressed.delete(event.key.toLowerCase()), options);
 
   function positions(now) {
     const ratio = Math.min(1, (now - receivedAt) / blendMs);
@@ -244,5 +241,12 @@ export function setupRink(sendTarget) {
     }
   }
 
-  return { update, stop };
+  return {
+    update,
+    stop,
+    dispose() {
+      stop();
+      listeners.abort();
+    },
+  };
 }

@@ -6,6 +6,8 @@ ArenaNet serves a browser lobby and runs invite-only, server-authoritative match
 
 Uvicorn starts one FastAPI application. Its lifespan creates a registry and gateway on startup and shuts down the registry on exit. `GET /healthz` returns HTTP 200 and `{"status":"ok"}` while ready, or 503 outside the active lifespan.
 
+Vite builds the React client to `web/dist`. FastAPI serves the entry at `/` and its generated files under `/assets/`. The HTML revalidates on reload. A missing build returns 503 at `/` while the health and WebSocket routes can still start for backend checks.
+
 Use Python 3.12, one event loop and one worker without auto-reload during matches. Start on 127.0.0.1:8000. For two devices, explicitly bind a LAN-reachable address, check Windows/WSL reachability and restrict ingress to the trusted private network. Serve both clients from the same address, configure the exact HTTP origin including port, and derive the socket URL from the page. If WSL networking blocks LAN access, run the same app natively on Windows. Plain HTTP/WS is for isolated testing only. Require HTTPS/WSS before using an untrusted network. Keep diagnostics local.
 
 For the [hosted game](../guides/RENDER.md), Render routes HTTPS and WSS to one web service on `0.0.0.0:$PORT`. Keep one worker and one instance because each process has its own registry. With `RENDER=true`, the default browser origin is `RENDER_EXTERNAL_URL`. A missing URL allows no origin. An explicit `ARENA_ALLOWED_ORIGINS` takes precedence. Hosted requests to `/metrics` always return 404, even from a loopback proxy. Restarts lose rooms and seat credentials.
@@ -123,6 +125,8 @@ The following are two original grid client messages on separate connections, the
 Use unavailable for unknown rooms or failed credentials, full for closed joins, busy for capacity, invalid for malformed messages and rate_limited for excess traffic. Reject a disallowed Origin before accepting the upgrade. For an accepted socket, send an error when possible before closing. Ignore repeated rematch votes and commands scoped to an obsolete match or connection.
 
 ## Browser behavior
+
+React renders the lobby, match information and native dialogs. The browser session owns the socket, accepted snapshots and retry timers. It passes snapshots to the animation loop and publishes view changes to React. The canvas, countdown, tick and stats update through mounted DOM refs. Leaving stops round activity and clears the seat. Unmounting cancels animation and reconnect work and removes input listeners.
 
 The browser derives `/ws` from the page address and chooses `ws` or `wss` to match the page. Both players defend the bottom using drag, taps, mouse or arrows/WASD. B rotates the canvas and maps input back into server coordinates. After a RUNNING snapshot, send the latest target at most once per 42 ms and coalesce while the socket has buffered data.
 

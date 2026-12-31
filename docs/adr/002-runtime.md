@@ -8,6 +8,8 @@
 
 **P3.8 amendment adopted 2026-12-30.** The owner requested a Render playtest after reporting phone freezes on the LAN. Keep the same app on one free [Render web service](https://render.com/docs/websocket) with one worker. [Vercel Functions](https://vercel.com/docs/functions/websockets) can split a pair across instances, which would require changing room ownership. The hosted demo gives both players one HTTPS address. It adds internet latency, cold starts and room loss on deploy. Compare two-device play before attributing a freeze to hosting. Revisit if the hosted process repeatedly misses deadlines.
 
+**P8 amendment adopted 2026-12-31.** Vite builds the React assets that the Python application serves. Node runs during the build and the deployed game still starts a single Uvicorn worker. [ADR 010](010-react-client.md)
+
 | Candidate | Why it is plausible | Why defer it |
 |---|---|---|
 | C++ server | Familiar, explicit control of memory and CPU | More work to integrate asynchronous networking, schema validation, builds and debugging before the first human game |

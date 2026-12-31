@@ -32,7 +32,7 @@ For an offline demo, show the documented physics replay and the paired screensho
 4. **What is the difference between a room, seat and match?** The room holds an invite and two seats. A seat is a player's slot and active connection binding. A match is one round with its own ID. A rematch reuses the room and seats and gets a fresh match ID.
 5. **Why one task per room?** The task serializes joins, disconnects, rematch votes and tick ordering for that room. That gives each decision a clear place in the timeline. Other rooms have their own tasks on the same event loop. [Ownership decision](adr/004-ownership.md)
 6. **Why Python and FastAPI?** FastAPI serves HTML and WebSocket routes in the same app. Python's async I/O handles many waiting connections while keeping the code readable. A CPU-heavy physics step would still occupy the event loop, so I would measure it before changing runtimes. [Runtime decision](adr/002-runtime.md)
-7. **Where would you change a rule or a UI behavior?** Collision and scoring rules are in `app/hockey.py`. Phase timing and seat rules are in `app/room.py`. Pointer and keyboard handling is in `web/rink.js`, and lobby and connection state are in `web/app.js`. [Source map](README.md#what-runs-where)
+7. **Where would you change a rule or a UI behavior?** Collision and scoring rules are in `app/hockey.py`. Phase timing and seat rules are in `app/room.py`. Pointer and keyboard handling is in `web/rink.js`. React screens live in `web/main.jsx` and `web/notice.jsx`, and `web/session.js` owns the socket and reconnect state. [Source map](README.md#what-runs-where)
 8. **Why did the browser game change from Grid Duel to air hockey?** Grid Duel made simultaneous moves and collisions easy to test. Air hockey gave the phone a direct drag control and made the effect of client preview and network delay easier to see. The grid engine still runs the original compatibility tests and load workload. [Air hockey decision](adr/009-air-hockey.md)
 
 ### Networking and admission
@@ -100,6 +100,10 @@ For an offline demo, show the documented physics replay and the paired screensho
 ## Engineering journal
 
 For each important issue, add a short entry with date and task, observed symptom, smallest reproduction, explanation, alternatives, selected fix, regression test or run link, before/after evidence and remaining limitation. Distinguish a design exercise from a bug actually seen. If no optimization was justified, explain why the baseline was sufficient.
+
+### 2026-12-31 · P8 · Where does React fit in a real-time game?
+
+React renders when a player-facing value changes, such as a score or connection status. The rink takes snapshots directly from the session and draws on animation frames. The app uses refs for the canvas, countdown, tick and timing output, keeping their updates independent of component renders. Both clients still agree on results because the Python room owns the game. [React decision](adr/010-react-client.md)
 
 ### 2026-12-30 · P5 · What limits this workload?
 

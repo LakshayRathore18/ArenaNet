@@ -31,9 +31,10 @@ flowchart TD
 
 | Layer | Job | Start reading |
 | --- | --- | --- |
-| Browser session | Opens the socket, handles create and join, tracks the current match, retries a lost connection and shows status and results. | [app.js](../web/app.js), [notice.js](../web/notice.js) |
+| React UI | Renders the lobby, match panel and native dialogs from session state. | [main.jsx](../web/main.jsx), [notice.jsx](../web/notice.jsx) |
+| Browser session | Opens the socket, handles create and join, tracks the current match and retries a lost connection. | [session.js](../web/session.js) |
 | Browser controls and drawing | Turns drag, taps and keys into targets. Previews the local paddle and draws the rink on a canvas. | [rink.js](../web/rink.js), [board.js](../web/board.js) |
-| FastAPI app | Serves the page and static files, exposes health and local diagnostics, and starts and shuts down room management. | [main.py](../app/main.py) |
+| FastAPI app | Serves the Vite build, exposes health and local diagnostics, and starts and shuts down room management. | [main.py](../app/main.py) |
 | WebSocket gateway and protocol | Checks page origin, message size, rate and JSON shape. Routes valid messages and manages the socket reader and sender. | [gateway.py](../app/gateway.py), [protocol.py](../app/protocol.py) |
 | Room registry | Creates invite codes, finds rooms and tracks their tasks until cleanup. | [registry.py](../app/registry.py) |
 | Room owner | Binds players to seats A and B. Checks which connection, match and phase a command belongs to. Schedules ticks, pauses and rematches. | [room.py](../app/room.py) |
@@ -107,7 +108,7 @@ The room puts the newest snapshot in a one-slot pending buffer for each socket. 
 | Run tests and replays | [Developer commands](guides/DEVELOPMENT.md) and [test scenarios](guides/TESTING.md) |
 | Publish the game | [Render guide](guides/RENDER.md) and [render.yaml](../render.yaml) |
 
-FastAPI serves plain HTML, CSS and JavaScript, so the browser needs no build step. The app keeps matches in memory. A second worker would have a separate invite registry and could receive a join for a room it cannot find. `/healthz` reports readiness. Local `/metrics` tracks room counts, timing and failure counters, and Render serves the game over HTTPS and WSS with metrics hidden. [Deployment and ownership](architecture/REFERENCE.md#deployment-and-ownership)
+Vite builds the React client before FastAPI serves it. The app keeps matches in memory. A second worker would have a separate invite registry and could receive a join for a room it cannot find. `/healthz` reports readiness. Local `/metrics` tracks room counts, timing and failure counters, and Render serves the game over HTTPS and WSS with metrics hidden. [Deployment and ownership](architecture/REFERENCE.md#deployment-and-ownership)
 
 Unit tests exercise physics and room deadlines. Integration tests cover sockets, recovery and slow senders. Playwright tests exercise two browser contexts, including touch controls and delayed startup. **Grid Duel** is the original engine kept for compatibility and load tests. Its dated 10 Hz loopback results describe that workload. Hosted 30 Hz air hockey capacity remains unmeasured. [Benchmark evidence](benchmarks/2026-12-30-loopback.md)
 

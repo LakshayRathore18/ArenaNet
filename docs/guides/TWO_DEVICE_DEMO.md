@@ -7,7 +7,7 @@ Use two people, two devices such as a laptop and a phone, and a trusted private 
 ## Start on Windows
 
 1. Connect both devices to the private network. Find their IPv4 addresses. On Windows use `ipconfig` or `Get-NetIPConfiguration` and read the active adapter. Check that the Windows network profile is Private with `Get-NetConnectionProfile`. On a network that isolates peers, use a trusted network that allows them to connect.
-2. Activate the project environment from the [README](../../README.md#run-locally). In that shell, enter the host's LAN IPv4 address and start ArenaNet.
+2. Activate the project environment and build the React client using the [README](../../README.md#run-locally). In that shell, enter the host's LAN IPv4 address and start ArenaNet.
 
    ```powershell
    $arenaLanIp = Read-Host 'Host LAN IPv4 address'

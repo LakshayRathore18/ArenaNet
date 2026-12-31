@@ -12,7 +12,7 @@ from app.gateway import Gateway
 from app.registry import Registry
 
 DEFAULT_ORIGIN = "http://127.0.0.1:8000"
-WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+WEB_BUILD_DIR = Path(__file__).resolve().parent.parent / "web" / "dist"
 
 
 @asynccontextmanager
@@ -37,11 +37,19 @@ def create_app() -> FastAPI:
         origin.strip() for origin in origins.split(",") if origin.strip()
     )
 
-    app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
+    assets = WEB_BUILD_DIR / "assets"
+    if assets.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets), name="assets")
 
     @app.get("/", include_in_schema=False)
     async def index() -> FileResponse:
-        return FileResponse(WEB_DIR / "index.html")
+        page = WEB_BUILD_DIR / "index.html"
+        if not page.is_file():
+            raise HTTPException(
+                status_code=503,
+                detail="Build the frontend with npm --prefix web run build.",
+            )
+        return FileResponse(page, headers={"Cache-Control": "no-cache"})
 
     @app.websocket("/ws")
     async def play(socket: WebSocket) -> None:

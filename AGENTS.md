@@ -27,7 +27,7 @@ ArenaNet is a two-player air hockey game and a small backend that a student can 
 - Use Python 3.12, one Uvicorn worker and one owner per room. Keep guest matches in memory. The owner chose two human players and no computer opponent. Avoid extra services, shared state, native extensions or speculative dependencies. Record material design changes and evidence in the [decision records](docs/adr/README.md) before building on them.
 - Prefer plain functions, typed module boundaries, named constants with units and small data classes. Add abstractions for a real second use or concrete test boundary.
 - Keep simulation pure and deterministic. Compare both moves against the same board. Inject monotonic time in room tests. Keep network, file and SQL waits outside the simulation and room owner. Bound queues and waits. Track, cancel and await background tasks on exit.
-- Validate message version, shape, size, rate, phase, match and active connection. Keep credentials and private invites out of URLs, logs, screenshots, fixtures and metrics. Bind loopback by default. Preserve keyboard controls and visible status. Keep the browser free of build tooling.
+- Validate message version, shape, size, rate, phase, match and active connection. Keep credentials and private invites out of URLs, logs, screenshots, fixtures and metrics. Bind loopback by default. Preserve keyboard controls and visible status. Build the React client with Vite and serve its static output from FastAPI.
 - Keep fast tests independent of external services. Cover success, invalid input and a failure path. Reproduce a defect with a failing test when practical. Prefer fake clocks and explicit synchronization over timed sleeps.
 
 ## Verify and hand off

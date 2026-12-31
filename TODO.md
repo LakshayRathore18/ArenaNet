@@ -4,6 +4,12 @@
 
 This is the only task status list. The release covers two human players, private invites, reconnects and rematches. Rooms live in memory. A computer opponent and persistent results are outside this release.
 
+## P8 · React frontend
+
+| ID | Status | Task |
+| --- | --- | --- |
+| P8.1 | DONE | Migrate the existing client to React and verify gameplay through the production build |
+
 ## P7 · Portfolio release
 
 | ID | Status | Task |

@@ -91,7 +91,7 @@ The following workload measures the original Grid Duel protocol. Use a separate 
 |---|---|
 | Tick delay and cost | Per active step, max(0, actual start − scheduled start) before any rebase. Time step plus serialization separately. Count overruns. Exclude pauses and waiting. |
 | Input through server and back | On the same driver clock subtract send time from first receipt of a snapshot with the exact seat ack for that sequence and match. Report p50/p95/p99, counts, missing, skipped, superseded and timed-out probes. A later higher ack is insufficient. |
-| Human response proxy | In an instrumented browser pair keydown to first Canvas draw with that exact ack using performance.now() on that browser. Report sample size and focus. This includes client work but omits physical display scanout. Never infer one-way delay by comparing machines. |
+| Human response proxy | In an instrumented browser pair, time from keydown or emulated touch to the first movement draw and the first completed rink draw after the input acknowledgement. Use `performance.now()` on the same browser and report sample size and focus. The physical display is outside the measurement. |
 | State agreement | Compare canonical public snapshot objects keyed by match_id and rev, including tick, heads, occupancy, acks and outcome. Compare overlapping revisions only. Report overlap and gaps. Compare final gameplay fields even if disconnects change the final revision. |
 | Throughput | Divide sent turns, consumed turns, completed sends, application bytes and finished matches separately by measured seconds. JSON bytes exclude network framing. Count failed admissions and snapshot replacements. |
 | Recovery | Record local close-to-detection where observable, server detection-to-expiry, and client reconnect-start to first restored snapshot on their respective clocks. Report success fraction before deadline. |
@@ -107,7 +107,7 @@ On Windows with `.venv` installed, run `& ./tools/benchmark.ps1 -Output .bench/p
 
 For the focused recovery drill, set `ARENA_RUN_LIVE=1` and run `python -m pytest -q -s tests/integration/test_live.py -k 'resume or heartbeat'`. The tests report elapsed times on the surviving client's clock and remaining grace from the pause snapshot. The normal-close trial times resume on an already opened socket. The heartbeat trial includes opening the replacement socket.
 
-For the current air hockey response proxy, start the normal server, set `ARENA_BROWSER_CHANNEL=msedge` and `ARENA_BROWSER_MEASURE=1`, then run `node --test --test-name-pattern='measure focused' tests/browser/browser.test.js`. The probe captures keydown or emulated touch pointerdown and records the first canvas draw with movement and the first draw with an acknowledged target. It measures browser code through the draw call. The physical display and a human's input are outside this measurement.
+For the current air hockey response proxy, start the normal server, set `ARENA_BROWSER_CHANNEL=msedge` and `ARENA_BROWSER_MEASURE=1`, then run `node --test --test-name-pattern='measure focused' tests/browser/browser.test.js`. The probe observes WebSocket messages and canvas drawing calls in the production build. It records the first draw with paddle movement and the first complete rink draw after receiving the input acknowledgement. The physical display and a human's input are outside this measurement.
 
 ## Results register
 
