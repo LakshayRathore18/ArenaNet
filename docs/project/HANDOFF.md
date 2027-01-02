@@ -1,6 +1,6 @@
 # Session handoff
 
-**Current checkpoint · Traced hockey input and counted replacements.** Use the [project tracker](../../TODO.md) for status. Sync the [Render commands](../guides/RENDER.md#updating-an-existing-service) before any manual deployment.
+**Current checkpoint · Verified failure isolation and 38 retirement cycles.** Use the [project tracker](../../TODO.md) for status. Sync the [Render commands](../guides/RENDER.md#updating-an-existing-service) before any manual deployment.
 
 - [Run locally](../../README.md#run-locally) · [How the game works](../README.md) · [Deployment](../guides/RENDER.md) · [Test commands](../guides/DEVELOPMENT.md)
 - Start with the [project walkthrough](../README.md), [WebSocket guide](../WEBSOCKETS.md) or [interview Q&A](../INTERVIEW.md). The [testing guide](../guides/TESTING.md) is under developer guides.
@@ -25,6 +25,12 @@ Replace the current checkpoint with the latest verified state. Append compact ev
 | Next action | One eligible task ID, prerequisite and first file to read |
 
 ## Implementation evidence
+
+### 2027-01-02 · P12.1 · Verified failure isolation and 38 retirement cycles.
+
+Verified [Phase 11](https://github.com/LakshayRathore18/ArenaNet/commit/5b3bde8) on remote main. Extended test_pressure.py, test_live.py and test_room.py. Updated the testing guide, [evidence](../benchmarks/2027-01-02-hockey.md#retirement-and-memory) and interview notes. The initial common pressure assertion overcounted Grid Duel replacements by one. Corrected it using the initial queue size. All 21 focused pressure and room tests passed.
+
+Ran the [30-minute test and idle control](../guides/TESTING.md#repeated-retirement) separately. Both passed. Owners, rooms and sockets cleared every cycle. Traced memory rose 49 KiB with slowing growth. The control also grew. The residual is unresolved. Default `python -m pytest -q --tb=short` passed 143, skipped seven opt-in tests. Ruff checks, relative links, SVG and diff checks passed. No production endpoint added. Next P13.1, wire CI and publish the review path.
 
 ### 2027-01-02 · P11.1 · Traced hockey input and counted replacements.
 

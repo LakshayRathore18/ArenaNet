@@ -141,3 +141,30 @@ foreach ($seed in 42,43,44) {
 ### P11 single movement
 
 Set `ARENA_RUN_LIVE=1` and run `python -m pytest -q -s backend/tests/integration/test_live.py -k hockey_trace`. A fresh worker handles exactly one paddle command so its two input timing histograms each have a single observation. The trace prints the tick, driver elapsed time and histogram bounds. The send bound includes both sockets and startup traffic. Check replacements and rejections separately with `python -m pytest -q backend/tests/unit/test_hockey.py -k hockey_ack`.
+
+## P12 failure and recovery
+
+Run `python -m pytest -q backend/tests/integration/test_pressure.py backend/tests/unit/test_room.py`. The [blocked writer test](../../backend/tests/integration/test_pressure.py) uses an event and a one-second test send timeout. Production allows two seconds. Readiness commands enter the room directly so the blocked writer can be isolated. Game deadlines use a controlled clock.
+
+| Event | Affected hockey room | Independent hockey room |
+| --- | --- | --- |
+| The writer blocks during sync | One send is in flight | Both seats complete sync |
+| Tick 0 through tick 4 | One pending snapshot, five replacements over the preexisting pending state | Both views agree, ack advances through 4 |
+| Send timeout | Close 1013, pause at tick 5 | Still running at tick 5 with ack 5 |
+| Resume during grace | Same tick and puck, running again | No shared pause |
+
+The full-queue test holds 32 commands in a stopped owner. Admission and input report busy. A waiting disconnect completes when the owner runs. A second hockey room acknowledges an input during the blockage. The [reconnect race](../../backend/tests/unit/test_room.py) scores a goal before disconnect, resumes twice, then delivers stale input and disconnect. Only the latest socket moves and the score survives.
+
+### Repeated retirement
+
+Use a dedicated PowerShell session with the virtual environment active. The optional [live test](../../backend/tests/integration/test_live.py) runs for at least 30 minutes, finishing its last cycle. The test subprocess alone adds a loopback sampling route. It counts all live asyncio tasks and room owners, and measures Python allocations via tracemalloc before and after collection. These values exclude native allocations and are separate from the benchmark's resident memory samples.
+
+```powershell
+$env:ARENA_RUN_LIVE = '1'
+$env:ARENA_RUN_SOAK = '1'
+python -m pytest -q -s backend/tests/integration/test_live.py -k retirement_cycles --tb=short
+```
+
+Alternate idle first-to-five matches and a disconnect during the opening hold. Check for zero rooms, sockets and owners after expiry before starting another cycle. Compare retained memory across the run and investigate growth. Keep the soak outside normal CI.
+
+To investigate measurement overhead in that same session, run `python -m pytest -q -s backend/tests/integration/test_live.py -k idle_polling_control --tb=short`. It repeats a comparable count of metrics requests on an idle worker without the one-second spacing. [Recorded observations](../benchmarks/2027-01-02-hockey.md#retirement-and-memory)

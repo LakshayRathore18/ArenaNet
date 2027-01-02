@@ -156,3 +156,5 @@ The flag belongs to one application instance. Each Uvicorn worker is a separate 
 The [compression experiment](benchmarks/2027-01-02-hockey.md#compression-experiment) showed a repeatable memory difference and inconsistent CPU changes. Name the primary metric before running a comparison. Counting uncompressed JSON bytes cannot settle a bandwidth question.
 
 A valid target can disappear when a newer one arrives before physics. The room records this in `targets_replaced`. If it did get consumed, the next snapshot can still replace an unsent one. Trace the [single movement](guides/TESTING.md#p11-single-movement) before interpreting timing buckets.
+
+In the [pressure test](guides/TESTING.md#p12-failure-and-recovery), a slow socket occupies its writer and one pending snapshot. The room keeps simulating. A second room advances to tick 5 and acknowledges sequence 5 while the first pauses. This demonstrates isolation under a blocked send. CPU-bound code on the shared event loop could still delay every room.

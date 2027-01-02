@@ -6,7 +6,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from app import gateway
 from app.metrics import Metrics
-from app.protocol import Turn
+from app.protocol import PaddleTarget, Ready, Turn
 from app.registry import Registry
 from app.room import COMMAND_CAPACITY, Accepted, Outbox, Room
 
@@ -66,8 +66,31 @@ async def test_pending_snapshot_skips_transport_after_reader_observes_disconnect
     assert metrics.totals["messages_sent"] == 0
 
 
+async def reach_countdown(room, a, b):
+    frame = await read(b)
+    if room.game == "hockey":
+        for _ in range(2):
+            reply = Ready(
+                v=1, type="ready", match_id=room.match_id, rev=frame["ready_rev"]
+            )
+            assert room.ready(a, reply) and room.ready(b, reply)
+            frame = await read(b)
+    assert frame["phase"] == "COUNTDOWN"
+
+
+def move(room, seq):
+    if room.game == "grid":
+        return TURN
+    return PaddleTarget(
+        v=1, type="paddle", match_id=room.match_id, seq=seq, x=250, y=620
+    )
+
+
 @pytest.mark.asyncio
-async def test_blocked_sender_cannot_fill_outbox_or_stall_another_room(monkeypatch):
+@pytest.mark.parametrize("game", ["grid", "hockey"])
+async def test_blocked_sender_cannot_fill_outbox_or_stall_another_room(
+    monkeypatch, game
+):
     monkeypatch.setattr(gateway, "SEND_SECONDS", 1.0)
     now = 0.0
     registry = Registry(clock=lambda: now)
@@ -75,7 +98,7 @@ async def test_blocked_sender_cannot_fill_outbox_or_stall_another_room(monkeypat
     slow = LocalSocket()
     task = asyncio.create_task(handler.handle(slow.socket))
     try:
-        slow.send('{"v":1,"type":"create"}')
+        slow.send(json.dumps({"v": 1, "type": "create", "game": game}))
         assert (await slow.receive())["type"] == "websocket.accept"
         created = json.loads((await slow.receive())["text"])
         assert json.loads((await slow.receive())["text"])["phase"] == "WAITING"
@@ -87,23 +110,44 @@ async def test_blocked_sender_cannot_fill_outbox_or_stall_another_room(monkeypat
         await asyncio.wait_for(slow.blocked.wait(), 2)
 
         c, d = Outbox(), Outbox()
-        healthy = registry.create(c)
+        healthy = registry.create(c, game)
         assert isinstance(await healthy.admit(d), Accepted)
-        assert (await read(d))["phase"] == "COUNTDOWN"
-        assert (await read(b))["phase"] == "COUNTDOWN"
+        await reach_countdown(healthy, c, d)
+        await reach_countdown(match, a, b)
+        await read(c)
+        pending = a._latest.qsize()
+        replaced = registry.metrics.totals["snapshots_replaced"]
         now = match.deadline
         for tick in range(5):
-            assert match.turn(b, TURN) and healthy.turn(c, TURN)
-            assert (await read(b))["tick"] == (await read(d))["tick"] == tick
+            assert match.turn(b, move(match, tick + 1)) and healthy.turn(
+                c, move(healthy, tick + 1)
+            )
+            state = await read(d)
+            assert state == await read(c)
+            assert (await read(b))["tick"] == state["tick"] == tick
+            if game == "hockey":
+                assert state["players"]["A"]["ack"] == tick
             assert a._latest.qsize() == 1
             now = match.deadline
+        assert registry.metrics.totals["snapshots_replaced"] - replaced == 4 + pending
 
         assert (await slow.receive())["code"] == 1013
         await asyncio.wait_for(task, 2)
         paused = await read(b)
         assert paused["phase"] == "PAUSED" and paused["tick"] == 5
-        assert healthy.turn(c, TURN)
-        assert (await read(d))["tick"] == 5
+        assert healthy.turn(c, move(healthy, 6))
+        healthy_frame = await read(d)
+        assert healthy_frame["tick"] == 5 and healthy_frame["phase"] == "RUNNING"
+        assert registry.metrics.totals["send_timeouts"] == 1
+        if game == "hockey":
+            assert healthy_frame["players"]["A"]["ack"] == 5
+            restored = Outbox()
+            assert isinstance(
+                await match.admit(restored, token=created["token"]), Accepted
+            )
+            resumed = await read(restored)
+            assert resumed["phase"] == "RUNNING" and resumed["tick"] == paused["tick"]
+            assert resumed["puck"] == paused["puck"]
     finally:
         await registry.shutdown()
         task.cancel()
@@ -126,8 +170,37 @@ async def test_full_room_rejects_admission_and_turn_at_the_bound():
         await asyncio.wait_for(gateway._read(local.socket, room, a), 2)
     assert exc.value.reason == "busy" and exc.value.close_code == 1013
     assert room.commands.qsize() == COMMAND_CAPACITY
-    room.close()
-    assert room.commands.empty()
+    # Keep the owner stopped until disconnect has to wait for queue space.
+    started = asyncio.Event()
+
+    async def disconnect():
+        started.set()
+        await room.disconnect(a)
+
+    waiter = asyncio.create_task(disconnect())
+    now = 0.0
+    registry = Registry(clock=lambda: now)
+    try:
+        await started.wait()
+        assert not waiter.done()
+        c, d = Outbox(), Outbox()
+        other = registry.create(c, "hockey")
+        assert isinstance(await other.admit(d), Accepted)
+        await reach_countdown(other, c, d)
+        for tick in range(2):
+            now = other.deadline
+            assert other.turn(c, move(other, tick + 1))
+            frame = await read(d)
+        assert frame["players"]["A"]["ack"] == 1
+        assert room.commands.full() and not waiter.done()
+        await asyncio.wait_for(room.run(), 2)
+        await asyncio.wait_for(waiter, 2)
+        assert room.closed.is_set() and room.commands.empty() and not room.seats
+    finally:
+        room.close()
+        waiter.cancel()
+        await asyncio.gather(waiter, return_exceptions=True)
+        await registry.shutdown()
 
 
 @pytest.mark.asyncio

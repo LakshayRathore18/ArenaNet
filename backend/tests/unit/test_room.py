@@ -5,7 +5,7 @@ from uuid import UUID
 
 import pytest
 
-from app.protocol import Turn
+from app.protocol import PaddleTarget, Ready, Turn
 from app.room import (
     COMMAND_CAPACITY,
     COUNTDOWN_SECONDS,
@@ -18,6 +18,7 @@ from app.room import (
     Disconnect,
     Input,
     Outbox,
+    ReadyReply,
     RematchVote,
     Room,
 )
@@ -374,3 +375,45 @@ async def test_queued_disconnect_gets_space_and_terminates_owner(match):
         owner.cancel()
         disconnect.cancel()
         await asyncio.gather(owner, disconnect, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_hockey_resume_fences_late_move_and_disconnect_after_goal():
+    clock = Clock()
+    a, b = Outbox(), Outbox()
+    room = Room(MATCH_ID, "ABCD2345", a, game="hockey", clock=clock)
+    token = room.seats["A"].token
+    reply = asyncio.get_running_loop().create_future()
+    room._dispatch(AdmissionRequest(b, reply), clock())
+    assert isinstance(reply.result(), Accepted)
+    for _ in range(510):
+        if room.ready_rev is not None:
+            ready = Ready(v=1, type="ready", match_id=MATCH_ID, rev=room.ready_rev)
+            for peer in (a, b):
+                room._dispatch(ReadyReply(peer, ready), clock())
+            continue
+        clock.now = room.deadline
+        room._advance(clock())
+        if room.board.a.score + room.board.b.score:
+            break
+    board = room.board
+    assert board.a.score + board.b.score == 1
+    room._dispatch(Disconnect(a), clock())
+    assert room.phase == "PAUSED"
+    clock.now += GRACE_SECONDS - 1
+    first, latest = Outbox(), Outbox()
+    for fresh in (first, latest):
+        assert resume(room, fresh, token, clock())["seat"] == "A"
+    assert first.replaced
+    target = PaddleTarget(v=1, type="paddle", match_id=MATCH_ID, seq=1, x=200, y=620)
+    room._dispatch(Input(latest, target), clock())
+    room._dispatch(
+        Input(first, target.model_copy(update={"seq": 2, "x": 300})), clock()
+    )
+    room._dispatch(Disconnect(first), clock())
+    assert room.phase == "RUNNING" and room.seats["A"].connection is latest
+    assert room.board == board and room.seats["A"].pending == target
+    clock.now = room.deadline
+    room._advance(clock())
+    assert (await read(latest))["players"]["A"]["ack"] == 1
+    assert (room.board.a.score, room.board.b.score) == (board.a.score, board.b.score)

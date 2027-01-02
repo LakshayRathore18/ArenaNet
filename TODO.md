@@ -13,7 +13,7 @@ This is the only task status list. The release covers two human players, private
 | P9.3 | DONE | Run the matrix and publish per-seed evidence |
 | P10.1 | DONE | Compare a single change and document the decision |
 | P11.1 | DONE | Trace target processing and separate replacement causes |
-| P12.1 | TODO | Demonstrate isolation, recovery and repeated cleanup |
+| P12.1 | DONE | Demonstrate isolation, recovery and repeated cleanup |
 | P13.1 | TODO | Add CI, a performance chart and an interview demonstration |
 
 ## P8 · React frontend

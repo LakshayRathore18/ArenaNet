@@ -39,6 +39,22 @@ with socket.socket() as listener:
     os.environ["ARENA_ALLOWED_ORIGINS"] = f"http://127.0.0.1:{port}"
     from app.main import app
 
+    if os.getenv("ARENA_RUN_SOAK") == "1":
+        import asyncio
+        import gc
+        import tracemalloc
+
+        tracemalloc.start()
+
+        @app.get("/test-retirement")
+        async def retirement():
+            registry = app.state.gateway.registry
+            before, peak = tracemalloc.get_traced_memory()
+            gc.collect()
+            return dict(tasks=len(asyncio.all_tasks()), owners=len(registry._tasks),
+                        rooms=len(registry.rooms), sockets=app.state.gateway.open_sockets,
+                        allocated=before, retained=tracemalloc.get_traced_memory()[0], peak=peak)
+
     class TestServer(uvicorn.Server):
         async def startup(self, sockets=None):
             await super().startup(sockets)
@@ -360,3 +376,82 @@ async def test_live_hockey_trace(live_server):
         print(
             json.dumps({"tick": frame["tick"], "ack_ms": elapsed, "upper_ms": bounds})
         )
+
+
+async def idle_hockey_result(ws):
+    ready = None
+    while True:
+        state = await receive(ws)
+        if "ready_rev" in state and state["ready_rev"] != ready:
+            ready = state["ready_rev"]
+            await send(ws, "ready", match_id=state["match_id"], rev=ready)
+        if state["phase"] == "FINISHED":
+            assert state["outcome"]["reason"] == "goals"
+            return state
+
+
+@pytest.mark.skipif(
+    os.getenv("ARENA_RUN_SOAK") != "1", reason="30-minute retirement test"
+)
+async def test_live_hockey_retirement_cycles(live_server):
+    url, origin, _ = live_server
+    started = perf_counter()
+    cycles = 0
+    while perf_counter() - started < 1800:
+        async with (
+            asyncio.timeout(45),
+            connect(url, origin=origin, proxy=None) as a,
+            connect(url, origin=origin, proxy=None) as b,
+        ):
+            await send(a, "create", game="hockey")
+            host = await receive(a)
+            await send(b, "join", game="hockey", code=host["code"])
+            assert (await receive(b))["match_id"] == host["match_id"]
+            await asyncio.gather(hockey_start(a), hockey_start(b))
+            if cycles % 2 == 0:
+                final, other = await asyncio.gather(
+                    idle_hockey_result(a), idle_hockey_result(b)
+                )
+                assert final == other
+            else:
+                await a.close()
+                await collect(b, "PAUSED")
+        async with asyncio.timeout(48):
+            while True:
+                stats = await asyncio.to_thread(read_metrics, origin + "/metrics")
+                if not stats["open_sockets"] and not sum(
+                    stats["rooms_by_phase"].values()
+                ):
+                    break
+                await asyncio.sleep(1)
+        sample = await asyncio.to_thread(read_metrics, origin + "/test-retirement")
+        assert sample["owners"] == sample["rooms"] == sample["sockets"] == 0
+        cycles += 1
+        print(
+            json.dumps(
+                dict(
+                    cycle=cycles, elapsed_s=round(perf_counter() - started, 2), **sample
+                )
+            ),
+            flush=True,
+        )
+
+
+@pytest.mark.skipif(
+    os.getenv("ARENA_RUN_SOAK") != "1", reason="retirement measurement control"
+)
+async def test_live_idle_polling_control(live_server):
+    _, origin, _ = live_server
+
+    # Approximate each retirement wait's polling volume with no rooms or sockets.
+    def poll(cycle):
+        for _ in range(31 if cycle % 2 else 41):
+            read_metrics(origin + "/metrics")
+        return read_metrics(origin + "/test-retirement")
+
+    async with asyncio.timeout(90):
+        for cycle in range(1, 39):
+            sample = await asyncio.to_thread(poll, cycle)
+            assert sample["owners"] == sample["rooms"] == sample["sockets"] == 0
+            if cycle in (1, 10, 20, 30, 38):
+                print(json.dumps({"idle_cycle": cycle, **sample}))
