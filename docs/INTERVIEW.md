@@ -8,6 +8,30 @@
 
 [Show the room diagram](README.md) and trace a drag from the phone to the laptop. The [paired screenshots](../README.md#one-match-two-views) show the same tick from both seats.
 
+## Two-minute backend demo
+
+Open the [chart](../README.md#how-much-load-did-one-worker-handle), [trace](../backend/tests/integration/test_live.py) and [pressure test](../backend/tests/integration/test_pressure.py) first. Use the project environment and set `ARENA_RUN_LIVE=1`. The demo uses loopback and controlled failures.
+
+| Time | Show | What to explain |
+| --- | --- | --- |
+| 0:00–0:30 | Run `python -m pytest -q -s backend/tests/integration/test_live.py -k hockey_trace`. | A sends a paddle target at x = 250. The gateway validates it, the room consumes it on a tick and both sockets see ack 1. The elapsed time ends when A decodes the snapshot. Paint comes later. |
+| 0:30–1:00 | Open [Room._dispatch and _advance](../backend/app/room.py). | Only the room owner changes the board. Both paddles act on the same step. The newest valid target can replace an older one before a tick. A second independent worker could receive a join for an invite held only by the first. |
+| 1:00–1:30 | Run `python -m pytest -q backend/tests/integration/test_pressure.py -k "blocked_sender and hockey"`. | The stalled seat has one pending snapshot. Its room pauses at tick 5 after a send timeout. The second room acknowledges sequence 5. The first player reconnects to the same puck and tick. |
+| 1:30–2:00 | Show the chart and [paired experiment](benchmarks/2027-01-02-hockey.md#compression-experiment). | One worker held 25 pairs locally. Fewer than 0.01% of scheduled sends were skipped at this tier. Disabling compression saved about 12 MiB of peak server memory, but CPU rose twice and fell once. Keep the default until remote trials can quantify the network trade-off. |
+
+**Questions to practice**
+
+- **Why can a valid input disappear?** A newer target may replace it before physics, or a later snapshot may replace the one that first showed its acknowledgement.
+- **Did the generator keep up?** At 25 pairs it skipped 50 of 787,104 slots. Its p95 scheduling delay stayed within 12.30 ms in each run. Pair counts held across all one-second samples.
+- **Why can another worker break joining?** Each process owns a separate registry. Both players and any reconnect must reach the owner of their room.
+- **When would you change this design?** If measured demand exceeded repeatable single-worker performance, profile the first limit and test room-aware routing. If memory were the constraint, revisit compression with actual wire-byte measurements.
+
+### Résumé bullet
+
+- Benchmarked a 30 Hz Python WebSocket game with 50 simulated clients across 25 rooms on one local worker, measuring sub-50 ms p95 input acknowledgement in three five-minute trials and zero disagreements across 707,723 shared state revisions.
+
+[Evidence and measurement windows](benchmarks/2027-01-02-hockey.md)
+
 ## Four-minute demo
 
 | Time | What to show | Point to explain |
@@ -83,8 +107,8 @@ For an offline demo, show the documented physics replay and the paired screensho
 2. **How do you test deadlines without waiting ten seconds?** Room tests inject a controllable monotonic clock and advance directly to an event boundary. The real-socket suite separately covers transport behavior such as heartbeat detection. [Room tests](../backend/tests/unit/test_room.py) · [Live tests](../backend/tests/integration/test_live.py)
 3. **Which bug shows your debugging process?** The countdown originally started when each browser received a three-second message. Adding controlled delay to either side reproduced mismatched digits. I moved the countdown to a shared server deadline and added a live readiness check to protect the opening serve. The progression and results are in the dated handoff. [P3.11 evidence](project/HANDOFF.md#implementation-evidence)
 4. **How did you verify a missed block?** One simulation test reproduced a glancing puck crossing between sampled positions. A browser replay reproduced a paddle preview getting ahead of the confirmed position. Swept contact checks addressed the physics case, and limiting preview near the puck addressed the visual case. [P3.9 evidence](project/HANDOFF.md#implementation-evidence)
-5. **What did the benchmark show?** On Windows loopback on 2026-12-30, the original 10 Hz Grid Duel workload met its targets at 10 requested pairs in three five-minute trials. Exact-ack p95 was 110–125 ms at that tier. Across all tested tiers the driver checked 3,100 completed rounds with zero divergent shared revisions or contradictory results. [Benchmark report](benchmarks/2026-12-30-loopback.md)
-6. **How many hosted air hockey players does it support?** That capacity is unmeasured. The load report used one local machine, scripted Grid Duel matches and 10 Hz updates. Air hockey runs at 30 Hz with different physics. The configured room limit is a resource bound.
+5. **What did the benchmark show?** On 2027-01-02, [30 Hz hockey](benchmarks/2027-01-02-hockey.md) held 25 pairs with p95 acknowledgement below 50 ms on one local worker. On Windows loopback on 2026-12-30, the original 10 Hz Grid Duel workload met its targets at 10 requested pairs in three five-minute trials. Exact-ack p95 was 110–125 ms at that tier. Across all tested tiers the driver checked 3,100 completed rounds with zero divergent shared revisions or contradictory results. [Benchmark report](benchmarks/2026-12-30-loopback.md)
+6. **How many hosted air hockey players does it support?** That capacity is unmeasured. Both the 30 Hz hockey and 10 Hz Grid Duel reports used a single local machine. Hosted CPU availability and network paths differ. The configured room limit is a resource bound.
 7. **What did the human playtest establish?** The owner confirmed the startup fix on the hosted build and waived the detailed match record. Automated browser results have their own evidence. A specific two-person score, final tick or device latency needs a recorded session. [Verification history](project/HANDOFF.md)
 
 ### Deployment and scaling
@@ -93,7 +117,7 @@ For an offline demo, show the documented physics replay and the paired screensho
 2. **Why does adding a second worker break room lookup?** Each worker has its own Python memory. If A creates a room on worker 1 and B joins through worker 2, worker 2 has no mapping for that invite. Every connection for a room needs to reach the same owner process.
 3. **Why is there no database?** This release is built around guest matches and immediate rematches. In-memory state is enough to serve that lifecycle. Persistent match history or cross-restart recovery would add a storage requirement. [Storage decision](adr/006-storage.md)
 4. **What would you watch in production?** Tick lateness, step and serialization time, room counts by phase, connection errors and snapshot replacements would show whether physics, scheduling, slow sockets or room retention are limiting the service. The current metrics endpoint is local and hidden on Render.
-5. **What would you do first to scale?** Run a representative air hockey workload and inspect the measurements. If one process is insufficient, route all operations for each room to one owner process. A directory can track owners. Surviving an owner crash would also require a way to recover game state. [Scaling decision](adr/007-scale.md)
+5. **What would you do first to scale?** Compare actual demand with repeated hockey trials under representative network conditions. If one process is insufficient, route all operations for each room to one owner process. A directory can track owners. Surviving an owner crash would also require a way to recover game state. [Scaling decision](adr/007-scale.md)
 6. **What was the main trade-off?** One owner and full snapshots make the game straightforward to reason about, test and recover after a network drop. All rooms still share a process, and each tick sends the full rink. Those costs matter when measuring capacity or designing restart recovery.
 7. **How would you investigate a lag report?** Identify the devices, network and affected layer. Compare local movement and acknowledgement timing first, then look at the server's tick lateness, step time and first blocked send. Reproduce the symptom under controlled delay and run the same test after a fix. [Observability](architecture/REFERENCE.md#observability)
 

@@ -111,6 +111,8 @@ For the current air hockey response proxy, start the normal server, set `ARENA_B
 
 ## Results register
 
+The [2027-01-02 hockey results](../benchmarks/2027-01-02-hockey.md) cover nine five-minute loopback trials at 1, 10 and 25 pairs, six compression comparisons, a movement trace and a separate 30-minute cleanup test.
+
 The [air hockey checks](../project/HANDOFF.md#implementation-evidence) cover simulated desktop and mobile play, delays and recovery. The 2026-12-30 Windows Grid Duel baseline covers nine five-minute windows at 1, 5 and 10 requested pairs. The report includes the machine, source manifest, raw evidence archive and reproduction commands. [Loopback baseline](../benchmarks/2026-12-30-loopback.md)
 
 - Record revision and dirty state, date, CPU model and core count, RAM, OS and WSL limits, Python and package versions, browser where relevant, transport settings, workers, log level, storage state, driver host and network.

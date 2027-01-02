@@ -132,9 +132,7 @@ Use fake clocks for deadlines and explicit events for blocked writers. Keep fail
 
 **Practice answering** “Why can a valid input disappear?”, “How do you know the benchmark client kept up?”, “Why might adding a second worker break joining?” and “Which result would make you change this design?”
 
-**Résumé template after verification**
-
-“Benchmarked a 30 Hz Python WebSocket game with [measured concurrent pairs] on [machine] over [duration and repeats]. Observed [p95] ms input acknowledgement at [exact coverage] with [measured disagreements] across [shared revisions compared].”
+[Verified résumé bullet](../INTERVIEW.md#résumé-bullet) · [Nine trials, compression decision, trace and cleanup](../benchmarks/2027-01-02-hockey.md)
 
 ## Verification
 

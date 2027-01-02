@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 452" role="img" aria-labelledby="title desc">
+<title id="title">Hockey acknowledgement latency by requested pair count and seed</title>
+<desc id="desc">All nine loopback runs held every requested connection. Per-run p95 latency was below 50 ms against a 75 ms goal. Exact coverage exceeded 99 percent.</desc>
+<rect width="840" height="452" rx="14" fill="#102239"/>
+<g font-family="Arial, sans-serif" font-size="15" fill="#f5f8ff" style="font-variant-numeric: tabular-nums">
+<text x="23" y="34" font-size="21" font-weight="bold">Paddle acknowledgement · p95</text>
+<text x="815" y="33" fill="#b8cbdf" text-anchor="end">Loopback  /  300 s per trial</text>
+<text x="49" y="68" text-anchor="middle" font-size="15" fill="#c7d8ec">Pairs</text>
+<text x="119" y="68" text-anchor="middle" font-size="15" fill="#c7d8ec">Seed</text>
+<text x="602" y="68" text-anchor="middle" font-size="15" fill="#c7d8ec">Exact</text>
+<text x="690" y="68" text-anchor="middle" font-size="15" fill="#c7d8ec">Connected</text>
+<text x="780" y="68" text-anchor="middle" font-size="15" fill="#c7d8ec">In play</text>
+<path d="M171 82V401" stroke="#435970" stroke-dasharray="4 4"/>
+<text x="171" y="68" text-anchor="middle" font-size="15" fill="#c7d8ec">0 ms</text>
+<path d="M296 82V401" stroke="#435970" stroke-dasharray="4 4"/>
+<text x="296" y="68" text-anchor="middle" font-size="15" fill="#c7d8ec">25 ms</text>
+<path d="M421 82V401" stroke="#435970" stroke-dasharray="4 4"/>
+<text x="421" y="68" text-anchor="middle" font-size="15" fill="#c7d8ec">50 ms</text>
+<path d="M546 82V401" stroke="#efaf69" stroke-dasharray="4 4"/>
+<text x="546" y="68" text-anchor="middle" font-size="15" fill="#efaf69">75 ms</text>
+<text x="49" y="142" text-anchor="middle" font-size="22" fill="#ffffff">1</text>
+<text x="119" y="103" text-anchor="middle" font-size="15" fill="#65d7cf">42</text>
+<rect x="171" y="90" width="238.82" height="14" rx="4" fill="#65d7cf"/>
+<text x="421" y="103" text-anchor="start" font-size="15" fill="#ffffff">47.76</text>
+<text x="602" y="103" text-anchor="middle" font-size="15" fill="#ffffff">99.79%</text>
+<text x="690" y="103" text-anchor="middle" font-size="15" fill="#ffffff">1</text>
+<text x="780" y="103" text-anchor="middle" font-size="15" fill="#ffffff">0.81</text>
+<text x="119" y="136" text-anchor="middle" font-size="15" fill="#8ebcff">43</text>
+<rect x="171" y="123" width="239.36" height="14" rx="4" fill="#8ebcff"/>
+<text x="421" y="136" text-anchor="start" font-size="15" fill="#ffffff">47.87</text>
+<text x="602" y="136" text-anchor="middle" font-size="15" fill="#ffffff">99.80%</text>
+<text x="690" y="136" text-anchor="middle" font-size="15" fill="#ffffff">1</text>
+<text x="780" y="136" text-anchor="middle" font-size="15" fill="#ffffff">0.87</text>
+<text x="119" y="169" text-anchor="middle" font-size="15" fill="#c7adff">44</text>
+<rect x="171" y="156" width="239.07" height="14" rx="4" fill="#c7adff"/>
+<text x="421" y="169" text-anchor="start" font-size="15" fill="#ffffff">47.81</text>
+<text x="602" y="169" text-anchor="middle" font-size="15" fill="#ffffff">99.86%</text>
+<text x="690" y="169" text-anchor="middle" font-size="15" fill="#ffffff">1</text>
+<text x="780" y="169" text-anchor="middle" font-size="15" fill="#ffffff">0.91</text>
+<text x="49" y="252" text-anchor="middle" font-size="22" fill="#ffffff">10</text>
+<path d="M20 187H820" stroke="#42566e"/>
+<text x="119" y="213" text-anchor="middle" font-size="15" fill="#65d7cf">42</text>
+<rect x="171" y="200" width="227.85" height="14" rx="4" fill="#65d7cf"/>
+<text x="410" y="213" text-anchor="start" font-size="15" fill="#ffffff">45.57</text>
+<text x="602" y="213" text-anchor="middle" font-size="15" fill="#ffffff">99.40%</text>
+<text x="690" y="213" text-anchor="middle" font-size="15" fill="#ffffff">10</text>
+<text x="780" y="213" text-anchor="middle" font-size="15" fill="#ffffff">8.73</text>
+<text x="119" y="246" text-anchor="middle" font-size="15" fill="#8ebcff">43</text>
+<rect x="171" y="233" width="238.31" height="14" rx="4" fill="#8ebcff"/>
+<text x="420" y="246" text-anchor="start" font-size="15" fill="#ffffff">47.66</text>
+<text x="602" y="246" text-anchor="middle" font-size="15" fill="#ffffff">99.92%</text>
+<text x="690" y="246" text-anchor="middle" font-size="15" fill="#ffffff">10</text>
+<text x="780" y="246" text-anchor="middle" font-size="15" fill="#ffffff">8.79</text>
+<text x="119" y="279" text-anchor="middle" font-size="15" fill="#c7adff">44</text>
+<rect x="171" y="266" width="237.95" height="14" rx="4" fill="#c7adff"/>
+<text x="420" y="279" text-anchor="start" font-size="15" fill="#ffffff">47.59</text>
+<text x="602" y="279" text-anchor="middle" font-size="15" fill="#ffffff">99.91%</text>
+<text x="690" y="279" text-anchor="middle" font-size="15" fill="#ffffff">10</text>
+<text x="780" y="279" text-anchor="middle" font-size="15" fill="#ffffff">8.76</text>
+<text x="49" y="362" text-anchor="middle" font-size="22" fill="#ffffff">25</text>
+<path d="M20 297H820" stroke="#42566e"/>
+<text x="119" y="323" text-anchor="middle" font-size="15" fill="#65d7cf">42</text>
+<rect x="171" y="310" width="245.61" height="14" rx="4" fill="#65d7cf"/>
+<text x="428" y="323" text-anchor="start" font-size="15" fill="#ffffff">49.12</text>
+<text x="602" y="323" text-anchor="middle" font-size="15" fill="#ffffff">99.61%</text>
+<text x="690" y="323" text-anchor="middle" font-size="15" fill="#ffffff">25</text>
+<text x="780" y="323" text-anchor="middle" font-size="15" fill="#ffffff">21.77</text>
+<text x="119" y="356" text-anchor="middle" font-size="15" fill="#8ebcff">43</text>
+<rect x="171" y="343" width="246.15" height="14" rx="4" fill="#8ebcff"/>
+<text x="428" y="356" text-anchor="start" font-size="15" fill="#ffffff">49.23</text>
+<text x="602" y="356" text-anchor="middle" font-size="15" fill="#ffffff">99.46%</text>
+<text x="690" y="356" text-anchor="middle" font-size="15" fill="#ffffff">25</text>
+<text x="780" y="356" text-anchor="middle" font-size="15" fill="#ffffff">22.02</text>
+<text x="119" y="389" text-anchor="middle" font-size="15" fill="#c7adff">44</text>
+<rect x="171" y="376" width="243.11" height="14" rx="4" fill="#c7adff"/>
+<text x="425" y="389" text-anchor="start" font-size="15" fill="#ffffff">48.62</text>
+<text x="602" y="389" text-anchor="middle" font-size="15" fill="#ffffff">99.65%</text>
+<text x="690" y="389" text-anchor="middle" font-size="15" fill="#ffffff">25</text>
+<text x="780" y="389" text-anchor="middle" font-size="15" fill="#ffffff">21.69</text>
+<text x="22" y="432" text-anchor="start" font-size="14" fill="#b8cbdf">Exact within 1 s   ·   Connected pairs at every sample   ·   In play = mean running rooms   ·   Goal 75 ms</text>
+</g></svg>

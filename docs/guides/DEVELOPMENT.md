@@ -89,3 +89,7 @@ With idle paddles, A wins 5–3 on tick 508. To move A during the opening hold, 
 ## Measure air hockey
 
 Use the [hockey runner and report](../benchmarks/2027-01-02-hockey.md#reproduce) for continuous paddle input and rematches. Pass `-Game hockey` to the PowerShell runner or `--game hockey` to the driver. Grid Duel remains the default. Check per-trial gates and expiry before using the results.
+
+## Continuous integration
+
+[Verify ArenaNet](../../.github/workflows/verify.yml) runs on pull requests and pushes to main using Python 3.12 and Node 22. It installs the Python pins and frontend lockfile, builds Vite, checks Ruff, runs default pytest, then enables loopback for the two-socket hockey trace and the other live tests. Run the [two-minute demo](../INTERVIEW.md#two-minute-backend-demo) to rehearse the short checks. Long benchmarks, the retirement experiment and the idle control remain opt-in on a local machine.

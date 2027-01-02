@@ -14,7 +14,7 @@ This is the only task status list. The release covers two human players, private
 | P10.1 | DONE | Compare a single change and document the decision |
 | P11.1 | DONE | Trace target processing and separate replacement causes |
 | P12.1 | DONE | Demonstrate isolation, recovery and repeated cleanup |
-| P13.1 | TODO | Add CI, a performance chart and an interview demonstration |
+| P13.1 | DONE | Add CI, a performance chart and an interview demonstration |
 
 ## P8 · React frontend
 

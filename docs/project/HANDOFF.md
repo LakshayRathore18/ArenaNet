@@ -1,10 +1,10 @@
 # Session handoff
 
-**Current checkpoint · Verified failure isolation and 38 retirement cycles.** Use the [project tracker](../../TODO.md) for status. Sync the [Render commands](../guides/RENDER.md#updating-an-existing-service) before any manual deployment.
+**Current checkpoint · Backend plan verified locally through Phase 13.** Use the [project tracker](../../TODO.md) for status. Sync the [Render commands](../guides/RENDER.md#updating-an-existing-service) before any manual deployment.
 
 - [Run locally](../../README.md#run-locally) · [How the game works](../README.md) · [Deployment](../guides/RENDER.md) · [Test commands](../guides/DEVELOPMENT.md)
 - Start with the [project walkthrough](../README.md), [WebSocket guide](../WEBSOCKETS.md) or [interview Q&A](../INTERVIEW.md). The [testing guide](../guides/TESTING.md) is under developer guides.
-- Keep rooms in one process. The owner chose human opponents and in-memory play. The original [Grid Duel baseline](../benchmarks/2026-12-30-loopback.md) applies only to that workload.
+- Keep rooms in one process. The owner chose human opponents and in-memory play. Use the [hockey results](../benchmarks/2027-01-02-hockey.md) for local WebSocket performance. The original [Grid Duel baseline](../benchmarks/2026-12-30-loopback.md) applies only to that workload.
 - Earlier entries below preserve historical commands and decisions. Python tests now live under [backend/tests](../../backend/tests/) and Playwright under [frontend/tests/browser](../../frontend/tests/browser/).
 
 ## Minimum context for the next session
@@ -25,6 +25,12 @@ Replace the current checkpoint with the latest verified state. Append compact ev
 | Next action | One eligible task ID, prerequisite and first file to read |
 
 ## Implementation evidence
+
+### 2027-01-02 · P13.1 · Backend plan verified locally through Phase 13.
+
+Verified [Phase 12](https://github.com/LakshayRathore18/ArenaNet/commit/88c2907) on main. Added [CI](../../.github/workflows/verify.yml), checked the hockey acknowledgement from both sockets in test_live.py and updated the developer and testing guides. The README chart comes from the nine raw P9 trials. Added the [two-minute demo and résumé bullet](../INTERVIEW.md#two-minute-backend-demo) and linked the backend plan to the report. No further room helper was needed.
+
+On Windows with Python 3.12.13 and Node 22.13.1, ran `python -m pip install -r backend/requirements.txt --no-index`, `python -m pip check`, `npm.cmd ci --prefix frontend --include=dev --prefer-offline --no-audit`, `npm.cmd --prefix frontend run build`, both Ruff commands and `python -m pytest -q --tb=short` (143 passed, seven opt-in skips). With `ARENA_RUN_LIVE=1`, the workflow's two pytest selections passed one hockey trace and four other live tests. The two P12 memory tests stay outside CI. Rehearsed both commands in the interview demo. Parsed the workflow YAML, checked links and SVG, rendered the chart in headless Edge and reviewed the plotted rows. No browser gameplay changes, hosted load test, human play or deployment. The measurements describe the P9 revision. No next eligible ID.
 
 ### 2027-01-02 · P12.1 · Verified failure isolation and 38 retirement cycles.
 

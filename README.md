@@ -32,6 +32,16 @@ React renders the lobby, scores and dialogs. A canvas animation loop draws the r
 
 [Follow the match from invite to rematch](docs/README.md) · [Learn WebSockets from scratch](docs/WEBSOCKETS.md) · [Practice explaining the design](docs/INTERVIEW.md)
 
+## How much load did one worker handle?
+
+**50 simulated WebSocket clients across 25 connected rooms** held for three five-minute trials on an i5-12450HX. The 30 Hz hockey server acknowledged paddle inputs in **48.62–49.23 ms at p95**. In each trial, 99.46–99.65% of sent targets received an exact acknowledgement within one second. The two views agreed across 707,723 shared revisions including warmup and drain.
+
+![Nine hockey trials at 1, 10 and 25 pairs. All held the requested connections and stayed below 50 ms at p95.](docs/assets/hockey-latency.svg)
+
+These are local loopback measurements from 2027-01-02. The 25-pair trials averaged about 22 rooms in play because rematches include a countdown. Hosted capacity and the maximum load remain unknown.
+
+[Per-trial results and commands](docs/benchmarks/2027-01-02-hockey.md) · [Blocked writer test](backend/tests/integration/test_pressure.py) · [Two-minute walkthrough](docs/INTERVIEW.md#two-minute-backend-demo)
+
 ## Run locally
 
 Use **Python 3.12**, **Node.js 22.12 or newer in the 22.x series**, and Git. Start in a fresh terminal.
@@ -82,7 +92,7 @@ python -m ruff check .
 python -m ruff format --check .
 ```
 
-The default suite skips the optional live socket tests. The [developer guide](docs/guides/DEVELOPMENT.md) covers those tests, browser playtests and offline physics replay. The [recorded load test](docs/benchmarks/2026-12-30-loopback.md) used the earlier Grid Duel workload on one machine. Hosted air hockey capacity remains unmeasured.
+[GitHub Actions](.github/workflows/verify.yml) builds the client, runs the default checks and exercises the loopback sockets separately. The default suite skips the optional live socket tests. The [developer guide](docs/guides/DEVELOPMENT.md) covers those tests, browser playtests and offline physics replay. The [recorded load test](docs/benchmarks/2026-12-30-loopback.md) used the earlier Grid Duel workload on one machine. Hosted air hockey capacity remains unmeasured.
 
 ## Repository guide
 

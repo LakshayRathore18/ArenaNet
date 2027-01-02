@@ -363,6 +363,13 @@ async def test_live_hockey_trace(live_server):
         assert (
             frame["match_id"] == host["match_id"] and frame["players"]["A"]["x"] == 250
         )
+        # The other client should see the same authoritative movement.
+        while True:
+            other = await receive(b)
+            if other["players"]["A"]["ack"] == 1:
+                break
+        assert other["match_id"] == frame["match_id"]
+        assert other["players"]["A"] == frame["players"]["A"]
         stats = await asyncio.to_thread(read_metrics, origin + "/metrics")
         assert stats["turns_consumed"] == 1 and stats["targets_replaced"] == 0
         bounds = {}
