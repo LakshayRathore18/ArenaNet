@@ -1,6 +1,6 @@
 # Session handoff
 
-**Current checkpoint · Local hockey benchmark verified through 25 pairs.** Use the [project tracker](../../TODO.md) for status. Sync the [Render commands](../guides/RENDER.md#updating-an-existing-service) before any manual deployment.
+**Current checkpoint · Retained the current compression default.** Use the [project tracker](../../TODO.md) for status. Sync the [Render commands](../guides/RENDER.md#updating-an-existing-service) before any manual deployment.
 
 - [Run locally](../../README.md#run-locally) · [How the game works](../README.md) · [Deployment](../guides/RENDER.md) · [Test commands](../guides/DEVELOPMENT.md)
 - Start with the [project walkthrough](../README.md), [WebSocket guide](../WEBSOCKETS.md) or [interview Q&A](../INTERVIEW.md). The [testing guide](../guides/TESTING.md) is under developer guides.
@@ -25,6 +25,12 @@ Replace the current checkpoint with the latest verified state. Append compact ev
 | Next action | One eligible task ID, prerequisite and first file to read |
 
 ## Implementation evidence
+
+### 2027-01-02 · P10.1 · Retained the current compression default.
+
+Published P9 at [e1c60ca](https://github.com/LakshayRathore18/ArenaNet/commit/e1c60ca) and verified remote main. Added a benchmark-only switch in backend/tools/bench_server.py and benchmark.ps1. Ran the [alternating six trials](../guides/TESTING.md#p10-compression-experiment), summarized every directory with backend.tools.summarize and updated the [report](../benchmarks/2027-01-02-hockey.md#compression-experiment) and interview notes. CPU changes reversed across seeds. Wire bytes remain unknown.
+
+`python -m pytest -q --tb=short` passed 141 with four opt-in skips. Both Ruff checks, local link and SVG checks and diff checks passed. Six fresh loopback servers exercised the transport. Browser and hosted runs were outside this benchmark-only change. Next P11.1, separate pending inputs from outbound replacement and trace an acknowledgement.
 
 ### 2027-01-02 · P9.3 · Hockey matrix on ee28277
 

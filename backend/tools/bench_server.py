@@ -14,6 +14,7 @@ def main() -> None:
             port=int(sys.argv[1]),
             workers=1,
             ws="websockets",
+            ws_per_message_deflate=len(sys.argv) == 2 or sys.argv[2] == "on",
             ws_max_size=512,
             ws_max_queue=16,
             ws_ping_interval=5,

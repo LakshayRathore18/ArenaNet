@@ -124,3 +124,16 @@ Fixed on 2027-01-02 before trials. Use Python 3.12 on loopback with a fresh [sin
 During RUNNING send every 50 ms per seat independently of acknowledgements. Use a seeded offset per seat, x = round(240 + 160 × sin(0.19 × seq + offset)), y = 620 for A and 100 for B. Skip missed slots. Reset sequences on each two-vote rematch. Track time in each phase separately. Allow up to 30 s to finish, then close and check expiry including disconnect grace. [Matrix and commands](../project/BACKEND-PLAN.md#p93--run-the-matrix-and-write-the-report)
 
 At 10 pairs and for each other qualifying tier require all three five-minute seeds to meet p95 exact acknowledgement ≤75 ms (two ticks plus allowance), p95 tick lateness ≤20 ms and ≥95% of sends acknowledged exactly within one second. Count by scheduled slot in the window. Time from send to first same-match, same-seat exact sequence, including late exact replies in latency. Report skips separately. Reject a capacity claim for missing samples, pair loss, >1% skipped slots, missing running overlap on a completed match, a conflicting shared snapshot or result, or failed cleanup. Stop escalation on contradictions or an overloaded generator. Include poor runs. Use P5 percentile and histogram conventions. Report agreement and completions across the full connection lifetime separately from window rates.
+
+### P10 compression experiment
+
+Before running, predict lower server CPU when per-message deflate is disabled. Use server process CPU as a percentage of one logical core as the primary metric. At 25 connected pairs, alternate on/off, off/on and on/off for seeds 42, 43 and 44. Each trial has a fresh server, 15 s warmup and 60 s measurement. Check all P9 gates, p99 ack, driver CPU and peak resident memory. Require a consistent advantage beyond the observed spread to recommend a CPU optimization. A deployment change would also need wire-byte and remote latency evidence.
+
+```powershell
+foreach ($seed in 42,43,44) {
+    $order = if ($seed -eq 43) { 'off','on' } else { 'on','off' }
+    foreach ($mode in $order) {
+        & ./backend/tools/benchmark.ps1 -Game hockey -Compression $mode -Tiers 25 -Seeds $seed -Warmup 15 -Duration 60 -CheckRetention -Output ".bench/compression-$seed-$mode"
+    }
+}
+```

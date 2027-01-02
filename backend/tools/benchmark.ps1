@@ -1,5 +1,6 @@
 param(
     [ValidateSet("grid","hockey")][string] $Game = "grid",
+    [ValidateSet("on","off")][string] $Compression = "on",
     [int[]] $Tiers = @(1, 5, 10),
     [int[]] $Seeds = @(42, 43, 44),
     [double] $Warmup = 30,
@@ -55,7 +56,8 @@ Write-JsonFile "$Output/environment.json" @{
     packages = @(& $python -m pip freeze | Where-Object { $_ -notmatch '\s@\s' })
     game = $Game
     inputs_per_second = if ($Game -eq 'hockey') { 20 } else { 2.5 }
-    transport = 'websockets, deflate, 512 bytes, queue 16, ping/timeout 5s, loopback, one worker'
+    compression = $Compression
+    transport = 'websockets, 512 bytes, queue 16, ping/timeout 5s, loopback, one worker'
     tiers = $Tiers
     seeds = $Seeds
     warmup = $Warmup
@@ -73,7 +75,7 @@ try {
             $driver = $null
             $serverErrors = $null
             try {
-                $settings = [Diagnostics.ProcessStartInfo]::new($python, "-m tools.bench_server $Port")
+                $settings = [Diagnostics.ProcessStartInfo]::new($python, "-m tools.bench_server $Port $Compression")
                 $settings.WorkingDirectory = (Resolve-Path 'backend').Path
                 $settings.UseShellExecute = $false
                 $settings.RedirectStandardInput = $true
