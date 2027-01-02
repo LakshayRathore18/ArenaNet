@@ -4,6 +4,18 @@
 
 This is the only task status list. The release covers two human players, private invites, reconnects and rematches. Rooms live in memory. A computer opponent and persistent results are outside this release.
 
+## P9–P13 · [Backend interview plan](docs/project/BACKEND-PLAN.md)
+
+| ID | Status | Task |
+| --- | --- | --- |
+| P9.1 | DONE | Define the hockey workload and trial gates |
+| P9.2 | DONE | Implement and validate hockey load, resource capture and reporting |
+| P9.3 | DONE | Run the matrix and publish per-seed evidence |
+| P10.1 | TODO | Compare a single change and document the decision |
+| P11.1 | TODO | Trace target processing and separate replacement causes |
+| P12.1 | TODO | Demonstrate isolation, recovery and repeated cleanup |
+| P13.1 | TODO | Add CI, a performance chart and an interview demonstration |
+
 ## P8 · React frontend
 
 | ID | Status | Task |

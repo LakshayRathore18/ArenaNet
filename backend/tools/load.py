@@ -6,9 +6,9 @@ import json
 import random
 from collections import Counter
 from dataclasses import dataclass, field
-from math import ceil, isfinite
+from math import ceil, isfinite, sin, tau
 from pathlib import Path
-from time import monotonic
+from time import perf_counter as monotonic  # Sub-millisecond resolution on Windows 3.12
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 
@@ -32,6 +32,14 @@ def terminal_board(snapshot: dict) -> tuple:
         seat: {key: value for key, value in player.items() if key != "connected"}
         for seat, player in snapshot["players"].items()
     }
+    if snapshot.get("game") == "hockey":
+        return (
+            snapshot["tick"],
+            snapshot["puck"],
+            snapshot["serve_ticks"],
+            players,
+            snapshot["outcome"],
+        )
     return snapshot["tick"], snapshot["occupied"], players, snapshot["outcome"]
 
 
@@ -55,7 +63,8 @@ class Agreement:
                 self.counts["ordering_failures"] += 1
                 return
             self.counts["revision_gaps"] += rev - previous - 1
-        other = self.views["B" if seat == "A" else "A"].get(rev)
+        peer = self.views["B" if seat == "A" else "A"]
+        other = peer.get(rev)
         if other is not None:
             self.counts["shared_revisions"] += 1
             if snapshot != other:
@@ -63,6 +72,12 @@ class Agreement:
             elif snapshot["phase"] == "RUNNING":
                 self.counts["shared_running"] += 1
         seen[rev] = snapshot
+        # Keep only a bounded history, even for a round with no goals.
+        if len(seen) > 128:
+            oldest = next(iter(seen))
+            if oldest > next(reversed(peer), 0):
+                self.counts["comparison_overflow"] += 1
+            del seen[oldest]
 
     def complete(self, a: dict, b: dict) -> None:
         if not self.counts["shared_running"]:
@@ -139,11 +154,13 @@ class AdmissionError(Exception):
     pass
 
 
-async def admit(socket: ClientConnection, seat: str, code: str | None = None) -> dict:
+async def admit(
+    socket: ClientConnection, seat: str, code: str | None = None, **options: str
+) -> dict:
     if code is None:
-        await send(socket, "create")
+        await send(socket, "create", **options)
     else:
-        await send(socket, "join", code=code)
+        await send(socket, "join", code=code, **options)
     frame = await receive(socket)
     if frame.get("type") != "welcome" or frame.get("seat") != seat:
         raise AdmissionError
@@ -218,17 +235,21 @@ class Trial:
     acks_ms: list[float] = field(default_factory=list)
     probe_lag_ms: list[float] = field(default_factory=list)
     active_pairs: int = 0
+    phase_seconds: Counter = field(default_factory=Counter)
 
     def record(self, state: SeatProbes, finished: float) -> None:
         for probe in state.probes.values():
-            if self.start <= probe.scheduled < self.end:
-                self.counts[probe.result(finished)] += 1
-                if probe.wake is not None:
-                    self.probe_lag_ms.append(
-                        round((probe.wake - probe.scheduled) * 1000, 4)
-                    )
-                if probe.sent is not None and probe.received is not None:
-                    self.acks_ms.append(round((probe.received - probe.sent) * 1000, 4))
+            self.record_probe(probe, finished)
+
+    def record_probe(self, probe: Probe, finished: float) -> None:
+        if self.start <= probe.scheduled < self.end:
+            self.counts[probe.result(finished)] += 1
+            if probe.wake is not None:
+                self.probe_lag_ms.append(
+                    round((probe.wake - probe.scheduled) * 1000, 4)
+                )
+            if probe.sent is not None and probe.received is not None:
+                self.acks_ms.append(round((probe.received - probe.sent) * 1000, 4))
 
 
 async def run_pair(url: str, origin: str, delay: float, trial: Trial) -> None:
@@ -286,6 +307,225 @@ async def run_pair(url: str, origin: str, delay: float, trial: Trial) -> None:
                 trial.record(state, monotonic())
 
 
+TARGET_SECONDS = 0.05
+HOCKEY_DRAIN_SECONDS = 30
+STARTUP_SECONDS = 20
+INACTIVITY_SECONDS = 12
+
+
+@dataclass
+class Targets:
+    match_id: str
+    trial: Trial
+    pending: dict[int, Probe] = field(default_factory=dict)
+    seq: int = 0
+    due: float | None = None
+
+    def observe(self, match_id: str, ack: int, now: float) -> None:
+        if match_id != self.match_id:
+            return
+        while self.pending:
+            seq = next(iter(self.pending))
+            probe = self.pending[seq]
+            if seq == ack:
+                probe.received = now
+            elif seq < ack:
+                probe.superseded = True
+            elif now - probe.sent < INACTIVITY_SECONDS:
+                break
+            self.trial.record_probe(self.pending.pop(seq), now)
+
+    def finish(self, now: float) -> None:
+        for entry in self.pending.values():
+            self.trial.record_probe(entry, now)
+        while self.due is not None and self.due < min(now, self.trial.end):
+            self.trial.record_probe(Probe(self.due), now)
+            self.due += TARGET_SECONDS
+
+    async def steer(self, socket: ClientConnection, seat: str, offset: float) -> None:
+        while self.due is not None and self.due < self.trial.end:
+            while (remaining := self.due - monotonic()) > 0:
+                await asyncio.sleep(remaining)
+            now = monotonic()
+            while self.due + TARGET_SECONDS <= now and self.due < self.trial.end:
+                self.trial.record_probe(Probe(self.due), now)
+                self.due += TARGET_SECONDS
+            if self.due >= self.trial.end or now >= self.trial.end:
+                return
+            self.seq += 1
+            self.pending[self.seq] = Probe(self.due, wake=now, sent=now)
+            self.due += TARGET_SECONDS
+            await send(
+                socket,
+                "paddle",
+                match_id=self.match_id,
+                seq=self.seq,
+                x=round(240 + 160 * sin(0.19 * self.seq + offset)),
+                y=620 if seat == "A" else 100,
+            )
+
+
+async def hockey_seat(
+    socket: ClientConnection,
+    seat: str,
+    agreement: Agreement,
+    trial: Trial,
+    offset: float,
+    first: dict | None = None,
+) -> dict:
+    targets = Targets(agreement.match_id, trial)
+    ready = None
+    sender = None
+    phase = None
+    since = monotonic()
+    try:
+        while True:
+            frame = (
+                first
+                if first is not None
+                else await asyncio.wait_for(receive(socket), INACTIVITY_SECONDS)
+            )
+            first = None
+            now = monotonic()
+            if frame.get("type") != "snapshot" or frame.get("game") != "hockey":
+                raise AdmissionError
+            agreement.observe(seat, frame)
+            if frame["match_id"] != agreement.match_id:
+                raise AdmissionError
+            targets.observe(frame["match_id"], frame["players"][seat]["ack"], now)
+            if phase != frame["phase"]:
+                if seat == "A" and phase:
+                    trial.phase_seconds[phase] += max(
+                        0, min(now, trial.end) - max(since, trial.start)
+                    )
+                phase, since = frame["phase"], now
+            if phase == "FINISHED":
+                if frame["outcome"]["reason"] != "goals":
+                    raise AdmissionError
+                return frame
+            if phase == "PAUSED":
+                raise AdmissionError
+            if phase != "RUNNING" and now - since > STARTUP_SECONDS:
+                raise TimeoutError
+            if "ready_rev" in frame and frame["ready_rev"] != ready:
+                ready = frame["ready_rev"]
+                await send(socket, "ready", match_id=agreement.match_id, rev=ready)
+            if phase == "RUNNING" and sender is None:
+                targets.due = now
+                sender = asyncio.create_task(targets.steer(socket, seat, offset))
+            if sender and sender.done():
+                sender.result()
+    finally:
+        now = monotonic()
+        if seat == "A" and phase:
+            trial.phase_seconds[phase] += max(
+                0, min(now, trial.end) - max(since, trial.start)
+            )
+        if sender:
+            sender.cancel()
+            await asyncio.gather(sender, return_exceptions=True)
+        targets.finish(now)
+
+
+async def next_match(socket: ClientConnection, seat: str, old: Agreement) -> dict:
+    while True:
+        frame = await receive(socket)
+        if frame.get("type") != "snapshot":
+            raise AdmissionError
+        if frame["match_id"] != old.match_id:
+            if (
+                frame.get("previous_match_id") != old.match_id
+                or frame["phase"] != "SYNCING"
+            ):
+                raise AdmissionError
+            return frame
+        old.observe(seat, frame)
+        if frame["phase"] != "FINISHED":
+            raise AdmissionError
+
+
+async def rounds(
+    sockets: dict[str, ClientConnection], match_id: str, trial: Trial, seed: int
+) -> None:
+    rng = random.Random(seed)
+    offsets = {seat: rng.random() * tau for seat in sockets}
+    first = {}
+    while True:
+        agreement = Agreement(match_id)
+        tasks = {
+            seat: asyncio.create_task(
+                hockey_seat(
+                    sock, seat, agreement, trial, offsets[seat], first.get(seat)
+                )
+            )
+            for seat, sock in sockets.items()
+        }
+        try:
+            a, b = await asyncio.gather(*tasks.values())
+            agreement.complete(a, b)
+            trial.counts["pairs_checked"] += 1
+            now = monotonic()
+            if trial.start <= now < trial.end:
+                trial.outcomes["goals:" + a["outcome"]["winner"]] += 1
+            if now >= trial.end:
+                return
+            async with asyncio.timeout(STARTUP_SECONDS):
+                for socket in sockets.values():
+                    await send(socket, "rematch", match_id=match_id)
+                first = {
+                    seat: await next_match(sock, seat, agreement)
+                    for seat, sock in sockets.items()
+                }
+                match_id = first["A"]["match_id"]
+                if first["B"]["match_id"] != match_id:
+                    agreement.counts["foreign_matches"] += 1
+                    raise AdmissionError
+            trial.phase_seconds["FINISHED"] += max(
+                0, min(monotonic(), trial.end) - max(now, trial.start)
+            )
+        finally:
+            for task in tasks.values():
+                task.cancel()
+            await asyncio.gather(*tasks.values(), return_exceptions=True)
+            trial.agreements.update(agreement.counts)
+
+
+async def hockey_pair(
+    url: str, origin: str, delay: float, trial: Trial, seed: int
+) -> None:
+    await asyncio.sleep(delay)
+
+    def client():
+        return connect(url, origin=origin, proxy=None, open_timeout=5, close_timeout=2)
+
+    try:
+        async with client() as a, client() as b:
+            async with asyncio.timeout(STARTUP_SECONDS):
+                host = await admit(a, "A", game="hockey")
+                guest = await admit(b, "B", host["code"], game="hockey")
+                if host["match_id"] != guest["match_id"]:
+                    trial.agreements["foreign_matches"] += 1
+                    raise AdmissionError
+            trial.active_pairs += 1
+            drain = asyncio.timeout_at(
+                asyncio.get_running_loop().time()
+                + max(0, trial.end - monotonic())
+                + HOCKEY_DRAIN_SECONDS
+            )
+            try:
+                async with drain:
+                    await rounds({"A": a, "B": b}, host["match_id"], trial, seed)
+            except TimeoutError:
+                if not drain.expired():
+                    raise
+                trial.counts["unfinished"] += 1
+            finally:
+                trial.active_pairs -= 1
+    except (AdmissionError, TimeoutError, OSError, WebSocketException) as exc:
+        trial.counts[f"failures_{type(exc).__name__}"] += 1
+        trial.counts["unfinished"] += 1
+
+
 def read_metrics(url: str) -> dict:
     with urlopen(url, timeout=3) as response:
         return json.load(response)
@@ -333,14 +573,14 @@ async def run(args: argparse.Namespace, origin: str) -> dict:
     trial = Trial(start, start + args.duration)
     rng = random.Random(args.seed)
     ramp = min(5.0, args.warmup)
-    pairs = [
-        asyncio.create_task(
-            run_pair(
-                args.url, origin, ramp * (index + rng.random()) / args.pairs, trial
-            )
-        )
-        for index in range(args.pairs)
-    ]
+    pairs = []
+    for index in range(args.pairs):
+        delay = ramp * (index + rng.random()) / args.pairs
+        if args.game == "hockey":
+            pair = hockey_pair(args.url, origin, delay, trial, args.seed * 1000 + index)
+        else:
+            pair = run_pair(args.url, origin, delay, trial)
+        pairs.append(asyncio.create_task(pair))
     try:
         samples = await sample(origin + "/metrics", trial, origin_time)
         await asyncio.wait_for(asyncio.gather(*pairs), DRAIN_SECONDS)
@@ -349,6 +589,8 @@ async def run(args: argparse.Namespace, origin: str) -> dict:
             pair.cancel()
         await asyncio.gather(*pairs, return_exceptions=True)
     return {
+        "game": args.game,
+        "phase_seconds": dict(trial.phase_seconds),
         "pairs": args.pairs,
         "warmup_s": args.warmup,
         "duration_s": args.duration,
@@ -365,6 +607,7 @@ async def run(args: argparse.Namespace, origin: str) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="ws://127.0.0.1:8000/ws")
+    parser.add_argument("--game", choices=("grid", "hockey"), default="grid")
     parser.add_argument("--pairs", type=int, default=1)
     parser.add_argument("--warmup", type=positive, default=30.0)
     parser.add_argument("--duration", type=positive, default=300.0)
@@ -399,14 +642,38 @@ def main() -> int:
         )
     )
     failures = {
+        "comparison_overflow",
         "foreign_matches",
         "ordering_failures",
         "divergent_revisions",
         "missing_shared_running",
         "terminal_mismatches",
     }
+    if args.game == "hockey":
+        counts = report["counts"]
+        scheduled = sum(
+            counts.get(key, 0)
+            for key in (
+                "exact",
+                "late_ack",
+                "superseded",
+                "timed_out",
+                "missing_at_end",
+                "unsent",
+            )
+        )
+        if (
+            not scheduled
+            or counts.get("unsent", 0) > 0.01 * scheduled
+            or counts.get("metrics_errors")
+        ):
+            return 1
     return int(
         bool(failures & report["agreement"].keys())
+        or (
+            args.game == "hockey"
+            and any(k.startswith("failures_") for k in report["counts"])
+        )
         or not report["counts"].get("pairs_checked")
     )
 

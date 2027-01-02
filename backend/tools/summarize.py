@@ -10,6 +10,7 @@ from .load import percentile
 
 MIB = 1024 * 1024
 CORRECTNESS_KEYS = (
+    "comparison_overflow",
     "foreign_matches",
     "ordering_failures",
     "divergent_revisions",
@@ -77,6 +78,9 @@ def table(columns: tuple[str, ...], rows: list[tuple]) -> None:
 
 def summarize(folder: Path) -> None:
     env = load(folder / "environment.json")
+    hockey = env.get("game") == "hockey"
+    print("## Air hockey · 30 Hz\n" if hockey else "## Grid Duel · 10 Hz\n")
+    evidence_rows = []
     latency_rows, load_rows, resource_rows, rate_rows, correctness_rows = (
         [],
         [],
@@ -87,6 +91,14 @@ def summarize(folder: Path) -> None:
     for tier in env["tiers"]:
         for seed in env["seeds"]:
             stem = f"pairs-{tier}-seed-{seed}"
+            if not all(
+                (folder / f"{stem}{suffix}").exists()
+                for suffix in (".json", ".resources.json")
+            ):
+                print(
+                    f"**Incomplete trial** {stem} is missing driver or resource data.\n"
+                )
+                continue
             run = load(folder / f"{stem}.json")
             resources = load(folder / f"{stem}.resources.json")
             trial = f"{tier}/{seed}"
@@ -96,6 +108,9 @@ def summarize(folder: Path) -> None:
                 for point in run["samples"]
                 if 0 <= point["scheduled_s"] <= duration
             ]
+            if not points or any("metrics" not in point for point in points):
+                print(f"**Incomplete trial** {stem} lacks server samples.\n")
+                continue
             first, last = (point["metrics"] for point in (points[0], points[-1]))
             seconds = points[-1]["actual_s"] - points[0]["actual_s"]
             counts, agreement = run["counts"], run["agreement"]
@@ -103,7 +118,9 @@ def summarize(folder: Path) -> None:
             unsent = counts.get("unsent", 0)
             missing = sum(counts.get(key, 0) for key in MISSING_ACK_KEYS)
             scheduled = exact + unsent + missing
-            rate = f"{100 * exact / scheduled:.2f}%" if scheduled else "—"
+            sent = scheduled - unsent
+            denominator = sent if hockey else scheduled
+            rate = f"{100 * exact / denominator:.2f}%" if denominator else "—"
             steps = (
                 last["tick_lateness_ms"]["overflow"]
                 - first["tick_lateness_ms"]["overflow"]
@@ -190,6 +207,58 @@ def summarize(folder: Path) -> None:
                 )
                 or "—"
             )
+            if hockey:
+                post = resources.get("post_drain")
+                remaining = (
+                    f"{sum(post['rooms_by_phase'].values())}/{post['open_sockets']}"
+                    if post
+                    else "unchecked"
+                )
+                flags = []
+                if (
+                    errors
+                    or failures
+                    or admission_failures
+                    or counts.get("metrics_errors")
+                    or not counts.get("pairs_checked")
+                ):
+                    flags.append("incomplete")
+                if min(connections) != tier or max(connections) != tier:
+                    flags.append("pair loss")
+                if not scheduled or unsent > 0.01 * scheduled:
+                    flags.append("driver")
+                if remaining != "0/0":
+                    flags.append("expiry")
+                if not sent or exact < 0.95 * sent:
+                    flags.append("coverage")
+                if not run["ack_ms"] or percentile(run["ack_ms"], 0.95) > 75:
+                    flags.append("ack")
+                if not steps or last["tick_lateness_ms"]["20"] - first[
+                    "tick_lateness_ms"
+                ]["20"] < ceil(0.95 * steps):
+                    flags.append("ticks")
+                phases = run["phase_seconds"]
+                evidence_rows.append(
+                    (
+                        trial,
+                        f"{sent / duration:.2f}",
+                        len(run["ack_ms"]),
+                        "/".join(
+                            f"{phases.get(k, 0):.2f}"
+                            for k in (
+                                "SYNCING",
+                                "COUNTDOWN",
+                                "RUNNING",
+                                "FINISHED",
+                                "WAITING",
+                                "PAUSED",
+                            )
+                        ),
+                        counts.get("unfinished", 0),
+                        remaining,
+                        ", ".join(flags) or "pass",
+                    )
+                )
             correctness_rows.append(
                 (
                     trial,
@@ -241,7 +310,7 @@ def summarize(folder: Path) -> None:
         (
             "Pairs/seed",
             "Window s",
-            "Turns/s",
+            "Targets/s" if hockey else "Turns/s",
             "Consumed/s",
             "Messages/s",
             "JSON bytes/s",
@@ -282,6 +351,21 @@ def summarize(folder: Path) -> None:
         ),
         correctness_rows,
     )
+
+    if hockey:
+        print("### Hockey trial checks\n")
+        table(
+            (
+                "Pairs/seed",
+                "Sent/s",
+                "Ack samples",
+                "Room s sync/countdown/play/result/wait/pause",
+                "Unfinished",
+                "Rooms/sockets after expiry",
+                "Trial gates",
+            ),
+            evidence_rows,
+        )
 
 
 if __name__ == "__main__":

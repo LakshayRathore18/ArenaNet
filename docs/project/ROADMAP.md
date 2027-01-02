@@ -104,3 +104,7 @@ The [tracker](../../TODO.md) holds current status. This roadmap preserves the or
 - P8.2 **Separate frontend and backend directories**. Group source, dependencies, tools and tests by runtime. Preserve the single deployment and verify root-level startup, Python checks, browser scenarios and a short Grid Duel benchmark.
 
 **Exit evidence.** Reproduce install and production build. Run Python, lint and two-context browser checks for admission, synchronized startup, keyboard and emulated touch steering, recovery, result and rematch. Keep hosted deployment and physical-device evidence separate.
+
+## P9 through P13 · Backend evidence
+
+Follow the [backend plan](BACKEND-PLAN.md) for the hockey matrix, one controlled experiment, the input trace, failure isolation and the CI and interview demo. P9 builds on P8.2 and the P5 runner. Each later phase uses the preceding evidence. [Workload and gates](../guides/TESTING.md#p9-hockey-measurement-contract)

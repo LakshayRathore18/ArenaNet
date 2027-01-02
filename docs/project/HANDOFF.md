@@ -1,6 +1,6 @@
 # Session handoff
 
-**Current checkpoint · The frontend and backend directories passed local verification.** Sync both build and start commands before the next manual [Render release](../guides/RENDER.md#updating-an-existing-service). The owner chose to skip reconstructing a detailed human match record. Use the [project tracker](../../TODO.md) for status.
+**Current checkpoint · Local hockey benchmark verified through 25 pairs.** Use the [project tracker](../../TODO.md) for status. Sync the [Render commands](../guides/RENDER.md#updating-an-existing-service) before any manual deployment.
 
 - [Run locally](../../README.md#run-locally) · [How the game works](../README.md) · [Deployment](../guides/RENDER.md) · [Test commands](../guides/DEVELOPMENT.md)
 - Start with the [project walkthrough](../README.md), [WebSocket guide](../WEBSOCKETS.md) or [interview Q&A](../INTERVIEW.md). The [testing guide](../guides/TESTING.md) is under developer guides.
@@ -25,6 +25,22 @@ Replace the current checkpoint with the latest verified state. Append compact ev
 | Next action | One eligible task ID, prerequisite and first file to read |
 
 ## Implementation evidence
+
+### 2027-01-02 · P9.3 · Hockey matrix on ee28277
+
+Ran both PowerShell commands and the summary in the [dated report](../benchmarks/2027-01-02-hockey.md#reproduce) with the Windows project environment. All nine trials passed. Verified the environment manifest against Git blobs. The 25-pair tier held 50 sockets and compared 707,723 shared revisions with zero disagreements. Ten rounds at that tier reached the drain limit. No room or socket leaks. The report, developer guide, walkthrough and interview notes distinguish local and hosted evidence.
+
+With `ARENA_RUN_LIVE=1`, `python -m pytest -q --tb=short` passed 145. `python -m ruff check .`, `python -m ruff format --check .`, `git diff --check` and local `python .bench/links.py` (relative paths, anchors, SVG parsing) passed. No changed game UI or deployment. Uvicorn still warns about its WebSocket backend. Next P10.1, test the CPU cost of compression.
+
+### 2027-01-02 · P9.1–2 · Hockey workload and driver on ee28277
+
+Fixed gates in [Testing](../guides/TESTING.md#p9-hockey-measurement-contract) and linked the plan from the roadmap. Extended backend/tools/{load.py,benchmark.ps1,summarize.py} and backend/tests/unit/test_load.py. Seven driver tests passed via `python -m pytest -q backend/tests/unit/test_load.py`, including changed score, duplicate revision, missing overlap, old ack, readiness failure and disconnect in drain. `python -m backend.tools.summarize .bench/p82-layout` still read the older Grid Duel run.
+
+The [smoke command](BACKEND-PLAN.md#p93--run-the-matrix-and-write-the-report) and `python -m backend.tools.summarize .bench/hockey-smoke` gave five completed rounds, 2,260 shared revisions, zero errors and zero retained rooms or sockets. The initial Windows clock quantized latencies. Switched the driver to monotonic perf_counter for the main matrix, preserving server deadlines. Allow 43 seconds to verify expiry if disconnect grace precedes retention. Next P9.3.
+
+### 2027-01-02 · Backend authorization on ee28277
+
+The owner instructed us to start and complete the [backend plan](BACKEND-PLAN.md), maintain documentation and pushes and produce measured résumé evidence. This approves P9–P13, including local load and failure trials. Preserve the one-worker, in-memory game and manual deployment.
 
 ### 2026-12-31 · P8.2 · Repository layout based on fc4cfbf
 

@@ -85,3 +85,7 @@ print(state.tick, state.a.score, state.b.score, state.outcome)
 ```
 
 With idle paddles, A wins 5–3 on tick 508. To move A during the opening hold, try `step(new_rink(), {"A": (290, 620)})`. [Rules](../architecture/REFERENCE.md#deterministic-rules)
+
+## Measure air hockey
+
+Use the [hockey runner and report](../benchmarks/2027-01-02-hockey.md#reproduce) for continuous paddle input and rematches. Pass `-Game hockey` to the PowerShell runner or `--game hockey` to the driver. Grid Duel remains the default. Check per-trial gates and expiry before using the results.

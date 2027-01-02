@@ -148,3 +148,7 @@ Both browsers received a three-second duration, but each started counting on rec
 Importing `app.main` constructs the FastAPI application. Uvicorn then sends ASGI lifespan events. Startup runs the code before `yield`, which enables readiness. Shutdown resumes execution and the `finally` block clears it. Using `with TestClient(app)` exercises both events. A request through the test client before entering the context returned 503. Inside the context it returned 200, and the readiness flag was false after exit. A live server normally waits for startup before serving traffic.
 
 The flag belongs to one application instance. Each Uvicorn worker is a separate process with its own memory. When rooms exist, another worker would have its own registry and could miss a room created by the first. The [one-worker choice](adr/002-runtime.md) keeps ownership simple. Readiness alone says nothing about gameplay correctness or capacity. See [verification evidence](project/HANDOFF.md#implementation-evidence).
+
+## Measuring the current game
+
+[Hockey trials](benchmarks/2027-01-02-hockey.md) separate connected pairs from rooms in play. At 25 pairs, roughly three rooms were counting down on average. Always give the exact-ack coverage alongside latency. Otherwise missing inputs can make a slow system look fast.

@@ -1,4 +1,5 @@
 param(
+    [ValidateSet("grid","hockey")][string] $Game = "grid",
     [int[]] $Tiers = @(1, 5, 10),
     [int[]] $Seeds = @(42, 43, 44),
     [double] $Warmup = 30,
@@ -39,7 +40,7 @@ $processor = Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,
 $os = Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber,TotalVisibleMemorySize
 $base = git rev-parse HEAD
 $sources = @(Get-ChildItem -LiteralPath backend/app -Filter '*.py' | ForEach-Object { "backend/app/$($_.Name)" }) + @(
-    'backend/tools/load.py', 'backend/tools/bench_server.py', 'backend/tools/benchmark.ps1', 'backend/requirements.txt'
+    'backend/tools/load.py', 'backend/tools/summarize.py', 'backend/tools/bench_server.py', 'backend/tools/benchmark.ps1', 'backend/requirements.txt'
 )
 $hashes = @{}
 foreach ($source in $sources) { $hashes[$source] = (git hash-object -- $source) }
@@ -52,6 +53,9 @@ Write-JsonFile "$Output/environment.json" @{
     os = $os
     python = (& $python --version)
     packages = @(& $python -m pip freeze | Where-Object { $_ -notmatch '\s@\s' })
+    game = $Game
+    inputs_per_second = if ($Game -eq 'hockey') { 20 } else { 2.5 }
+    transport = 'websockets, deflate, 512 bytes, queue 16, ping/timeout 5s, loopback, one worker'
     tiers = $Tiers
     seeds = $Seeds
     warmup = $Warmup
@@ -92,7 +96,7 @@ try {
                 $serverIdle = Get-Resources $serverWorker
                 $watch = [Diagnostics.Stopwatch]::StartNew()
                 $driver = Start-Process -FilePath $python -ArgumentList @(
-                    'backend/tools/load.py', '--url', "ws://127.0.0.1:$Port/ws", '--pairs', $tier,
+                    'backend/tools/load.py', '--game', $Game, '--url', "ws://127.0.0.1:$Port/ws", '--pairs', $tier,
                     '--warmup', $Warmup, '--duration', $Duration, '--seed', $seed,
                     '--output', "`"$stem.json`""
                 ) -PassThru -WindowStyle Hidden -RedirectStandardOutput "$stem.stdout.log" -RedirectStandardError "$stem.stderr.log"
@@ -115,20 +119,20 @@ try {
                 $after = Invoke-RestMethod -Uri $uri -TimeoutSec 3
                 $postDrain = $null
                 if ($CheckRetention) {
-                    $deadline = [DateTime]::UtcNow.AddSeconds(32)
+                    $deadline = [DateTime]::UtcNow.AddSeconds(43)
                     do {
                         $postDrain = Invoke-RestMethod -Uri $uri -TimeoutSec 3
                         $remaining = ($postDrain.rooms_by_phase.PSObject.Properties.Value | Measure-Object -Sum).Sum
                         if ($remaining -eq 0 -and $postDrain.open_sockets -eq 0) { break }
                         Start-Sleep -Seconds 1
                     } while ([DateTime]::UtcNow -lt $deadline)
-                    if ($remaining -ne 0 -or $postDrain.open_sockets -ne 0) { throw 'Trial did not clear after retention.' }
                 }
                 Write-JsonFile "$stem.resources.json" @{
                     idle = $idle; server_idle = $serverIdle; samples = @($resources.ToArray())
                     driver_exit = $driver.ExitCode; after = $after; post_drain = $postDrain
                     server_after = (Get-Resources $serverWorker)
                 }
+                if ($CheckRetention -and ($remaining -ne 0 -or $postDrain.open_sockets -ne 0)) { throw 'Trial did not clear after retention.' }
                 Get-Content "$stem.stdout.log"
                 if ($driver.ExitCode -ne 0) {
                     Get-Content "$stem.stderr.log"

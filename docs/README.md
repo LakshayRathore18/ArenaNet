@@ -110,7 +110,7 @@ The room puts the newest snapshot in a one-slot pending buffer for each socket. 
 
 Vite builds the React client before FastAPI serves it. The app keeps matches in memory. A second worker would have a separate invite registry and could receive a join for a room it cannot find. `/healthz` reports readiness. Local `/metrics` tracks room counts, timing and failure counters, and Render serves the game over HTTPS and WSS with metrics hidden. [Deployment and ownership](architecture/REFERENCE.md#deployment-and-ownership)
 
-Unit tests exercise physics and room deadlines. Integration tests cover sockets, recovery and slow senders. Playwright tests exercise two browser contexts, including touch controls and delayed startup. **Grid Duel** is the original engine kept for compatibility and load tests. Its dated 10 Hz loopback results describe that workload. Hosted 30 Hz air hockey capacity remains unmeasured. [Benchmark evidence](benchmarks/2026-12-30-loopback.md)
+Unit tests exercise physics and room deadlines. Integration tests cover sockets, recovery and slow senders. Playwright tests exercise two browser contexts, including touch controls and delayed startup. **Grid Duel** is the original engine kept for compatibility and load tests. Its dated 10 Hz loopback results describe that workload. See the [30 Hz hockey trials](benchmarks/2027-01-02-hockey.md) for measured local concurrency. Hosted capacity remains unmeasured. [Benchmark evidence](benchmarks/2026-12-30-loopback.md)
 
 ## Further reference
 
