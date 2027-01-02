@@ -261,6 +261,11 @@ async def test_hockey_ack_and_rematch_under_one_room_clock():
     assert frame == json.loads(await b.receive())
     assert frame["game"] == "hockey" and frame["players"]["A"]["ack"] == 2
     assert room.board.a.target == (110, 600)
+    stats = room.metrics.report(2, [room.phase])
+    assert stats["targets_replaced"] == 1
+    assert stats["turns_rejected"] == 2
+    assert stats["input_dispatch_ms"]["overflow"] == 4
+    assert stats["pending_ms"]["overflow"] == 1
     for _ in range(500):
         if room.phase == "FINISHED":
             break

@@ -1,7 +1,7 @@
 """Translate WebSocket traffic into room commands."""
 
 import asyncio
-from time import monotonic
+from time import monotonic, perf_counter
 
 from fastapi import WebSocket, WebSocketDisconnect
 from starlette.websockets import WebSocketState
@@ -52,7 +52,11 @@ async def _send(socket: WebSocket, frame: str, metrics: Metrics) -> None:
     if socket.client_state == WebSocketState.DISCONNECTED:
         raise WebSocketDisconnect()
     async with asyncio.timeout(SEND_SECONDS):
-        await socket.send_text(frame)
+        started = perf_counter()
+        try:
+            await socket.send_text(frame)
+        finally:
+            metrics.send_ms.observe(perf_counter() - started)
     metrics.totals["messages_sent"] += 1
     metrics.totals["payload_bytes_sent"] += len(frame.encode("utf-8"))
 

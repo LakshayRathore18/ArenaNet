@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from math import ceil
 from secrets import compare_digest, token_urlsafe
 from time import monotonic, perf_counter
@@ -67,6 +67,7 @@ class PlayerSeat:
     token: str
     ack: int = 0
     pending: Turn | PaddleTarget | None = None
+    pending_since: float = 0.0
     absent_until: float | None = None
 
 
@@ -86,6 +87,7 @@ class AdmissionRequest:
 class Input:
     connection: Outbox
     turn: Turn | PaddleTarget
+    submitted_at: float = field(default_factory=perf_counter)
 
 
 @dataclass(frozen=True)
@@ -394,6 +396,7 @@ class Room:
             pending = player.pending
             player.pending = None
             if pending is not None and self._legal_input(seat, pending):
+                self.metrics.pending_ms.observe(perf_counter() - player.pending_since)
                 if isinstance(pending, PaddleTarget):
                     targets[seat] = (pending.x, pending.y)
                 else:
@@ -430,6 +433,10 @@ class Room:
         return True
 
     def _dispatch(self, command: Command, now: float) -> bool:
+        if isinstance(command, Input):
+            self.metrics.input_dispatch_ms.observe(
+                perf_counter() - command.submitted_at
+            )
         if not self._advance(now):
             self._reject_admission(command)
             return False
@@ -478,6 +485,9 @@ class Room:
                 and turn.seq > last
                 and self._legal_input(seat, turn)
             ):
+                if player.pending is not None and isinstance(turn, PaddleTarget):
+                    self.metrics.totals["targets_replaced"] += 1
+                player.pending_since = perf_counter()
                 player.pending = turn
             else:
                 self.metrics.totals["turns_rejected"] += 1

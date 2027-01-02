@@ -1,6 +1,6 @@
 # Session handoff
 
-**Current checkpoint · Retained the current compression default.** Use the [project tracker](../../TODO.md) for status. Sync the [Render commands](../guides/RENDER.md#updating-an-existing-service) before any manual deployment.
+**Current checkpoint · Traced hockey input and counted replacements.** Use the [project tracker](../../TODO.md) for status. Sync the [Render commands](../guides/RENDER.md#updating-an-existing-service) before any manual deployment.
 
 - [Run locally](../../README.md#run-locally) · [How the game works](../README.md) · [Deployment](../guides/RENDER.md) · [Test commands](../guides/DEVELOPMENT.md)
 - Start with the [project walkthrough](../README.md), [WebSocket guide](../WEBSOCKETS.md) or [interview Q&A](../INTERVIEW.md). The [testing guide](../guides/TESTING.md) is under developer guides.
@@ -25,6 +25,12 @@ Replace the current checkpoint with the latest verified state. Append compact ev
 | Next action | One eligible task ID, prerequisite and first file to read |
 
 ## Implementation evidence
+
+### 2027-01-02 · P11.1 · Traced hockey input and counted replacements.
+
+Verified [Phase 10](https://github.com/LakshayRathore18/ArenaNet/commit/2ab1c32) on remote main. Added dispatch, pending and send timings, finer buckets and pending target replacement counts in gateway.py, room.py and metrics.py. Updated the contract, testing guide and interview notes. The [report](../benchmarks/2027-01-02-hockey.md#following-a-movement) contains the live trace and a separate 60 s diagnostic command. One input was acknowledged in 46.81 ms. No scheduling sampler added because the matrix met its deadline targets.
+
+The focused hockey tests and `ARENA_RUN_LIVE=1` with `python -m pytest -q --tb=short` passed (146). Ruff lint and formatting, local link and SVG checks and diff checks passed. No frontend, protocol or Render change. Next P12.1, exercise pressure, recovery and repeated retirement.
 
 ### 2027-01-02 · P10.1 · Retained the current compression default.
 

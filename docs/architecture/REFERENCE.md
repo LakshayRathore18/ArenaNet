@@ -170,7 +170,9 @@ Start with 100 rooms, 256 accepted sockets including those waiting for a first m
 
 ## Observability
 
-The loopback-only `/metrics` endpoint exposes aggregate process counters, room counts by phase and cumulative timing histograms. Tick lateness, game step time and serialization time have separate histograms. Application bytes count successful WebSocket text sends. Disconnect causes reflect what the gateway can observe, so a transport timeout can appear as a generic transport close. Room lifecycle logs include UTC timestamp, match UUID, phase, tick and reason where applicable. [Measurement contract](../guides/TESTING.md#p5-measurement-contract)
+The loopback-only `/metrics` endpoint exposes aggregate process counters, room counts by phase and cumulative timing histograms. Tick lateness, game step time and serialization time have separate histograms. For both input types, `input_dispatch_ms` starts when a validated command is built for submission and ends on entry to room dispatch. It includes queue and scheduling time. `pending_ms` covers acceptance as the latest valid move to consumption on a tick. Rejected and replaced commands contribute no pending sample. `send_ms` times each attempted ASGI text send, including failed waits. An ASGI send can finish before network delivery. All three use the server's perf_counter, independently of the injected simulation clock. Histogram buckets include 0.05, 0.1, 0.25 and 0.5 ms for short waits.
+
+`targets_replaced` counts valid hockey targets overwritten before a tick. `turns_rejected` includes invalid phase, stale sequence or binding and other refused moves. `snapshots_replaced` counts outgoing states displaced in a full outbox. No per-player labels or message data are collected. Application bytes count successful WebSocket text sends. Disconnect causes reflect what the gateway can observe, so a transport timeout can appear as a generic transport close. Room lifecycle logs include UTC timestamp, match UUID, phase, tick and reason where applicable. [Measurement contract](../guides/TESTING.md#p5-measurement-contract)
 
 ## Storage and growth
 

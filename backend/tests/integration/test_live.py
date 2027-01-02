@@ -14,6 +14,8 @@ import pytest_asyncio
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
+from tools.load import read_metrics
+
 pytestmark = [
     pytest.mark.asyncio,
     pytest.mark.skipif(
@@ -309,3 +311,52 @@ async def test_live_heartbeat_starts_grace_for_a_silent_receiver(live_server):
             a.transport.resume_reading()
         await asyncio.wait_for(a.wait_closed(), 3)
         assert a.close_code == 1011
+
+
+async def hockey_start(ws):
+    ready = None
+    while True:
+        frame = await receive(ws)
+        assert frame["type"] == "snapshot" and frame["game"] == "hockey"
+        if frame["phase"] == "RUNNING":
+            return frame
+        if "ready_rev" in frame and frame["ready_rev"] != ready:
+            ready = frame["ready_rev"]
+            await send(ws, "ready", match_id=frame["match_id"], rev=ready)
+
+
+async def test_live_hockey_trace(live_server):
+    url, origin, _ = live_server
+    async with (
+        asyncio.timeout(15),
+        connect(url, origin=origin, proxy=None) as a,
+        connect(url, origin=origin, proxy=None) as b,
+    ):
+        await send(a, "create", game="hockey")
+        host = await receive(a)
+        await send(b, "join", game="hockey", code=host["code"])
+        assert (await receive(b))["match_id"] == host["match_id"]
+        await asyncio.gather(hockey_start(a), hockey_start(b))
+        started = perf_counter()
+        await send(a, "paddle", match_id=host["match_id"], seq=1, x=250, y=620)
+        while True:
+            frame = await receive(a)
+            if frame["players"]["A"]["ack"] == 1:
+                break
+        elapsed = 1000 * (perf_counter() - started)
+        assert (
+            frame["match_id"] == host["match_id"] and frame["players"]["A"]["x"] == 250
+        )
+        stats = await asyncio.to_thread(read_metrics, origin + "/metrics")
+        assert stats["turns_consumed"] == 1 and stats["targets_replaced"] == 0
+        bounds = {}
+        for name in ("input_dispatch_ms", "pending_ms", "send_ms"):
+            histogram = stats[name]
+            total = histogram["overflow"]
+            assert total == 1 if name != "send_ms" else total >= 2
+            bounds[name] = next(
+                key for key, count in histogram.items() if count == total
+            )
+        print(
+            json.dumps({"tick": frame["tick"], "ack_ms": elapsed, "upper_ms": bounds})
+        )

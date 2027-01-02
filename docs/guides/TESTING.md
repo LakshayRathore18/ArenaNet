@@ -137,3 +137,7 @@ foreach ($seed in 42,43,44) {
     }
 }
 ```
+
+### P11 single movement
+
+Set `ARENA_RUN_LIVE=1` and run `python -m pytest -q -s backend/tests/integration/test_live.py -k hockey_trace`. A fresh worker handles exactly one paddle command so its two input timing histograms each have a single observation. The trace prints the tick, driver elapsed time and histogram bounds. The send bound includes both sockets and startup traffic. Check replacements and rejections separately with `python -m pytest -q backend/tests/unit/test_hockey.py -k hockey_ack`.

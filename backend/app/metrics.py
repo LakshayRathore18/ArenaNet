@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 from app.protocol import Phase
 
-BUCKETS_MS = (1, 2, 5, 10, 20, 50, 100, 200, 500)
+BUCKETS_MS = (0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500)
 PHASES = ("WAITING", "SYNCING", "COUNTDOWN", "RUNNING", "PAUSED", "FINISHED")
 logger = logging.getLogger("uvicorn.error").getChild("arenanet")
 
@@ -63,6 +63,7 @@ class Metrics:
             (
                 "turns_received",
                 "turns_consumed",
+                "targets_replaced",
                 "turns_rejected",
                 "snapshots_sent",
                 "snapshots_replaced",
@@ -78,6 +79,9 @@ class Metrics:
         )
         self.command_queue_peak = 0
         self.tick_lateness_ms = Histogram()
+        self.input_dispatch_ms = Histogram()
+        self.pending_ms = Histogram()
+        self.send_ms = Histogram()
         self.step_ms = Histogram()
         self.serialization_ms = Histogram()
 
@@ -90,6 +94,9 @@ class Metrics:
             **self.totals,
             "command_queue_peak": self.command_queue_peak,
             "tick_lateness_ms": self.tick_lateness_ms.cumulative(),
+            "input_dispatch_ms": self.input_dispatch_ms.cumulative(),
+            "pending_ms": self.pending_ms.cumulative(),
+            "send_ms": self.send_ms.cumulative(),
             "step_ms": self.step_ms.cumulative(),
             "serialization_ms": self.serialization_ms.cumulative(),
         }

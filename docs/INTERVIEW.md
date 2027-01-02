@@ -154,3 +154,5 @@ The flag belongs to one application instance. Each Uvicorn worker is a separate 
 [Hockey trials](benchmarks/2027-01-02-hockey.md) separate connected pairs from rooms in play. At 25 pairs, roughly three rooms were counting down on average. Always give the exact-ack coverage alongside latency. Otherwise missing inputs can make a slow system look fast.
 
 The [compression experiment](benchmarks/2027-01-02-hockey.md#compression-experiment) showed a repeatable memory difference and inconsistent CPU changes. Name the primary metric before running a comparison. Counting uncompressed JSON bytes cannot settle a bandwidth question.
+
+A valid target can disappear when a newer one arrives before physics. The room records this in `targets_replaced`. If it did get consumed, the next snapshot can still replace an unsent one. Trace the [single movement](guides/TESTING.md#p11-single-movement) before interpreting timing buckets.
